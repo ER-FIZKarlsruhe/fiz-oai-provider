@@ -207,7 +207,7 @@ public class OAIHandler extends HttpServlet {
     public void printConfiguration() {
         StringBuilder builder = new StringBuilder();
         for (Map.Entry<Object, Object> entry : properties.entrySet()) {
-            if (entry.getKey().toString().toLowerCase().contains("password")) {
+            if (ConfigurationService.isSecret(entry.getKey().toString())) {
                 builder.append(entry.getKey() + " : ***********\n");
             }
             else {

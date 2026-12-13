@@ -157,4 +157,27 @@ public class BackendServiceTest {
     HttpRequest lastRequest = recorded[recorded.length - 1];
     assertEquals(token, lastRequest.getFirstQueryStringParameter("resumptionToken"));
   }
+
+  @Test
+  public void configuredApiKeyIsSentToTheBackend() throws Exception {
+    Properties properties = ConfigurationService.getInstance().getProperties();
+    String key = "k".repeat(64);
+    properties.setProperty(ConfigurationService.BACKEND_API_KEY_PROPERTY, key);
+    try {
+      backendService.searchSets("api-key-test");
+    } finally {
+      properties.remove(ConfigurationService.BACKEND_API_KEY_PROPERTY);
+    }
+
+    HttpRequest[] recorded = mockServerClient.retrieveRecordedRequests(
+        request().withPath("/set/search").withQueryStringParameter("resumptionToken", "api-key-test"));
+    assertTrue(recorded.length > 0);
+    assertEquals(key, recorded[recorded.length - 1].getFirstHeader(BackendService.API_KEY_HEADER));
+  }
+
+  @Test
+  public void apiKeyPropertiesAreTreatedAsSecrets() {
+    assertTrue(ConfigurationService.isSecret(ConfigurationService.BACKEND_API_KEY_PROPERTY));
+    assertFalse(ConfigurationService.isSecret("FizOaiBackend.baseURL"));
+  }
 }
