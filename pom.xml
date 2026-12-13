@@ -247,15 +247,10 @@
             <contextPath>/oai</contextPath>
             <descriptor>${project.build.directory}/oai/WEB-INF/web.xml</descriptor>
           </webApp>
+          <!-- jetty-maven-plugin 10+ reads systemProperties as a map (<name>value</name>);
+               the old nested <systemProperty> form is silently ignored. -->
           <systemProperties>
-            <systemProperty>
-              <name>oai.provider.conf.folder</name>
-              <value>${project.build.directory}/oai/WEB-INF/</value>
-            </systemProperty>
-            <systemProperty>
-              <name>logback.configurationFile</name>
-              <value>${project.build.directory}/oai/WEB-INF/fiz-oai-provider-log4j.properties</value>
-            </systemProperty>
+            <oai.provider.conf.folder>${project.build.directory}/oai/WEB-INF/</oai.provider.conf.folder>
           </systemProperties>
         </configuration>
         <executions>
