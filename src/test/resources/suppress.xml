@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<suppressions
+        xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+
+   <!-- Expires so the CVE is re-checked once Jackson publishes a fixed release -->
+   <suppress until="2027-01-31Z">
+      <notes><![CDATA[
+	   file name: jackson-databind-3.3.0.jar
+	   CVE-2026-142546 (re-buffering DoS) is still reported for 3.3.0, the newest release;
+	   no fixed version is known yet. The provider only parses JSON returned by our own
+	   backend, which it calls with the backend API key, never JSON from OAI-PMH clients.
+	   ]]></notes>
+      <packageUrl regex="true">^pkg:maven/tools\.jackson\.core/jackson\-(databind|core)@.*$</packageUrl>
+      <cve>CVE-2026-142546</cve>
+   </suppress>
+</suppressions>

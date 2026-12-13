@@ -14,6 +14,8 @@
     <sonar.projectKey>fiz-oai-provider</sonar.projectKey>
     <sonar.projectName>fiz-oai-provider</sonar.projectName>
 
+    <dependencyCheckSuppressionFile>src/test/resources/suppress.xml</dependencyCheckSuppressionFile>
+
   </properties>
   
   <groupId>de.fiz-karlsruhe</groupId>
