@@ -21,7 +21,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 
-import org.apache.commons.beanutils.BeanUtils;
 import  org.apache.logging.log4j.LogManager;
 import  org.apache.logging.log4j.Logger;
 
@@ -66,7 +65,7 @@ public class ResumptionToken {
 
         String value = keyValueSplit.split("=", 2)[1];
 
-        BeanUtils.setProperty(this, key, value);
+        setParameter(key, value);
       } catch (Exception e) {
         logger.error("cannot extract token parameters", e);
         throw new BadResumptionTokenException();
@@ -75,6 +74,28 @@ public class ResumptionToken {
 
     validate();
 
+  }
+
+  /**
+   * Set one token parameter. Replaces the former reflective BeanUtils.setProperty call: the
+   * keys are a fixed set, so no reflection (and no commons-beanutils) is needed. As before,
+   * keys are matched case-sensitively and a key that passes the enum check only in another
+   * case (e.g. "ROWS") is ignored. A non-numeric rows or total value now makes the token
+   * invalid instead of silently becoming 0.
+   *
+   * @throws NumberFormatException if rows or total is not a number
+   */
+  private void setParameter(String key, String value) {
+    switch (key) {
+      case "metadataPrefix" -> this.metadataPrefix = value;
+      case "from" -> this.from = value;
+      case "until" -> this.until = value;
+      case "set" -> this.set = value;
+      case "searchMark" -> this.searchMark = value;
+      case "rows" -> this.rows = Integer.valueOf(value);
+      case "total" -> this.total = Long.valueOf(value);
+      default -> logger.debug("Ignoring resumption token parameter {}", key);
+    }
   }
 
   public String getSearchMark() {
