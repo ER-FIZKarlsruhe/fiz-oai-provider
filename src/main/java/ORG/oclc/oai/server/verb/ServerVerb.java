@@ -124,9 +124,9 @@ public abstract class ServerVerb {
 
     /**
      * The repository's baseURL, XML-encoded so it can be appended to the response as is.
-     * Uses the configured OAIHandler.baseURL; without one it falls back to the request URL,
-     * which contains the client-supplied Host header and therefore must never reach the
-     * response unencoded.
+     * Uses the configured OAIHandler.baseURL, which OAIHandler requires at startup. The fallback
+     * to the request URL only remains for callers outside OAIHandler (unit tests): it contains
+     * the client-supplied Host header and therefore must never reach the response unencoded.
      *
      * @param properties the OAIHandler properties
      * @param request the servlet request

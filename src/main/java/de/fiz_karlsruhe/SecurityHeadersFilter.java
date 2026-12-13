@@ -36,7 +36,7 @@ public class SecurityHeadersFilter implements Filter {
       "default-src 'self'; "
       + "script-src 'self'; "
       + "style-src 'self' 'unsafe-inline'; "
-      + "img-src 'self' http://www.openarchives.org; "
+      + "img-src 'self'; "
       + "object-src 'none'; "
       + "base-uri 'self'; "
       + "form-action 'self'; "

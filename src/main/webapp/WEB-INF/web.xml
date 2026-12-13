@@ -199,8 +199,16 @@
          the timeout for a particular session dynamically by using
          HttpSession.getMaxInactiveInterval(). -->
 
+    <!-- The provider keeps no state between requests and the JSPs declare session="false".
+         Should a session ever be created, its cookie is HttpOnly and Secure, and the
+         session id is never written into URLs. -->
     <session-config>
       <session-timeout>30</session-timeout>    <!-- 30 minutes -->
+      <cookie-config>
+        <http-only>true</http-only>
+        <secure>true</secure>
+      </cookie-config>
+      <tracking-mode>COOKIE</tracking-mode>
     </session-config>
 
     <mime-mapping>

@@ -119,4 +119,60 @@ public class StylesheetTest {
 
     assertEquals("<r xmlns=\"\">" + text + "</r>", textareaText(html));
   }
+
+  private static String oaiResponse(String request, String body) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        + "<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\">"
+        + "<responseDate>2026-12-13T00:00:00Z</responseDate>"
+        + request + body + "</OAI-PMH>";
+  }
+
+  @Test
+  public void identifierLinkIsUrlEncoded() throws Exception {
+    String html = renderHtml(oaiResponse(
+        "<request verb=\"ListIdentifiers\" metadataPrefix=\"oai_dc\">http://localhost/oai/OAIHandler</request>",
+        "<ListIdentifiers><header><identifier>oai:x:a&amp;verb=Identify#b c/ä</identifier>"
+            + "<datestamp>2026-12-13</datestamp></header></ListIdentifiers>"));
+
+    assertTrue(html, html.contains(
+        "href=\"/oai/OAIHandler?verb=GetRecord&amp;renderHtml=true&amp;metadataPrefix=oai_dc"
+            + "&amp;identifier=oai%3Ax%3Aa%26verb%3DIdentify%23b%20c%2F"));
+    assertFalse(html, html.contains("identifier=oai:x:a&amp;verb=Identify"));
+  }
+
+  @Test
+  public void resumptionTokenAndSetSpecLinksAreUrlEncoded() throws Exception {
+    String html = renderHtml(oaiResponse(
+        "<request verb=\"ListSets\">http://localhost/oai/OAIHandler</request>",
+        "<ListSets><set><setSpec>a:b&amp;c</setSpec><setName>A</setName></set>"
+            + "<resumptionToken>rows=10@@searchMark=x+y=</resumptionToken></ListSets>"));
+
+    assertTrue(html, html.contains("set=a%3Ab%26c\""));
+    assertTrue(html, html.contains("verb=ListSets&amp;renderHtml=true&amp;resumptionToken=rows%3D10%40%40searchMark%3Dx%2By%3D\""));
+  }
+
+  @Test
+  public void linksFromDataOnlyUseHttpHttpsOrMailto() throws Exception {
+    String html = renderHtml(oaiResponse(
+        "<request verb=\"Identify\">http://localhost/oai/OAIHandler</request>",
+        "<Identify><adminEmail> JavaScript:alert(1)</adminEmail><adminEmail>mailto:a@example.org</adminEmail>"
+            + "</Identify>"));
+
+    assertFalse(html, html.toLowerCase().contains("href=\"javascript"));
+    assertTrue(html, html.contains("href=\"mailto:a@example.org\""));
+    assertTrue("the rejected value is still shown as text: " + html, html.contains("JavaScript:alert(1)"));
+  }
+
+  @Test
+  public void metadataFormatLinksRejectNonHttpSchemes() throws Exception {
+    String html = renderHtml(oaiResponse(
+        "<request verb=\"ListMetadataFormats\">http://localhost/oai/OAIHandler</request>",
+        "<ListMetadataFormats><metadataFormat><metadataPrefix>oai_dc</metadataPrefix>"
+            + "<schema>data:text/html,x</schema><metadataNamespace>HTTPS://ns.example.org/</metadataNamespace>"
+            + "</metadataFormat></ListMetadataFormats>"));
+
+    assertFalse(html, html.contains("href=\"data:"));
+    assertTrue(html, html.contains("href=\"HTTPS://ns.example.org/\""));
+    assertTrue(html, html.contains("metadataPrefix=oai_dc\""));
+  }
 }

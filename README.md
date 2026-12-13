@@ -30,9 +30,11 @@ runtime scope, no test or provided dependencies. The BOM is not attached to the 
 Below are detailed descriptions of configuration settings available via `oaicat.properties`:
 
 - `OAIHandler.baseURL`
-  - Optional: Define the base URL explicitly if your firewall modifies incoming requests.
+  - Required: the public URL of the OAIHandler, as harvesters reach it. It is echoed in every
+    response. The provider does not start without it, so the URL can never be taken from the
+    client-supplied `Host` header.
   ```properties
-  OAIHandler.baseURL=http://localhost:8080/oai-provider/OAIHandler
+  OAIHandler.baseURL=https://oai.example.org/oai/OAIHandler
   ```
 - `OAIHandler.styleSheet`
   - Include an XSL stylesheet reference to render XML responses into HTML format.

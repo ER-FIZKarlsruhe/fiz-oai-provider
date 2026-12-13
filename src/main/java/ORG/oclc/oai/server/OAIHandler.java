@@ -23,6 +23,8 @@ import java.nio.charset.StandardCharsets;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.SocketException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Collections;
 import java.util.Date;
@@ -217,7 +219,33 @@ public class OAIHandler extends HttpServlet {
         LOGGER.info("Using the following configuration: \n" + builder.toString());
     }
 
+    /**
+     * Checks that OAIHandler.baseURL is set to an absolute http(s) URL. Without it the
+     * responses would echo the request URL, whose host part is the client-supplied Host
+     * header, so the provider refuses to start instead.
+     *
+     * @param properties the OAIHandler properties
+     * @throws IllegalArgumentException if the baseURL is missing or not an absolute http(s) URL
+     */
+    static void requireBaseURL(Properties properties) {
+        String baseURL = properties.getProperty("OAIHandler.baseURL");
+        if (baseURL == null || baseURL.isBlank()) {
+            throw new IllegalArgumentException("OAIHandler.baseURL is missing from the properties file;"
+                    + " set it to the public URL of the OAIHandler, e.g. https://oai.example.org/oai/OAIHandler");
+        }
+        try {
+            URI uri = new URI(baseURL.trim());
+            String scheme = uri.getScheme();
+            if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) || uri.getHost() == null) {
+                throw new IllegalArgumentException("OAIHandler.baseURL must be an absolute http(s) URL: " + baseURL);
+            }
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("OAIHandler.baseURL is not a valid URL: " + baseURL, e);
+        }
+    }
+
     public Map getAttributes(Properties properties) throws Throwable {
+        requireBaseURL(properties);
         HashMap<String, Object> attributes = new HashMap<>();
 
         // Copy servlet context attributes
@@ -307,7 +335,7 @@ public class OAIHandler extends HttpServlet {
 
     public Map getAttributes(String pathInfo) {
         Map attributes = null;
-        LOGGER.debug("pathInfo=" + pathInfo);
+        LOGGER.debug("pathInfo={}", pathInfo);
         if (pathInfo != null && pathInfo.length() > 0) {
             if (attributesMap.containsKey(pathInfo)) {
                 LOGGER.debug("attributesMap containsKey");
@@ -316,7 +344,7 @@ public class OAIHandler extends HttpServlet {
                 LOGGER.debug("!attributesMap containsKey");
                 try {
                     String fileName = pathInfo.substring(1) + ".properties";
-                    LOGGER.debug("attempting load of " + fileName);
+                    LOGGER.debug("attempting load of {}", fileName);
                     try (InputStream in = Thread.currentThread()
                             .getContextClassLoader()
                             .getResourceAsStream(fileName)) {

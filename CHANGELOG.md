@@ -9,19 +9,26 @@ Security hardening release. Requires oai-backend 1.7.4 or later and a backend AP
 * The provider now sends an API key with every backend request. Configure the backend's read-only key with the environment variable `OAI_PROVIDER_BACKEND_API_KEY` or the property `FizOaiBackend.apiKey`. Without it, oai-backend 1.7.4 rejects the provider's requests.
 * Request parameters are now checked against an allow-list of URI characters. Requests with other characters in a parameter are answered with `badArgument`.
 * The property `OAIHandler.xmlEncodeSetSpec` has been removed; echoed request parameters are now always XML-encoded.
-* Set `OAIHandler.baseURL` in `oaicat.properties` when the provider runs behind a reverse proxy.
+* `OAIHandler.baseURL` in `oaicat.properties` is now required: set it to the public URL of the OAIHandler, e.g. `https://oai.example.org/oai/OAIHandler`. Without it, or with a value that is not an absolute http(s) URL, the provider does not start.
+* Log messages are now written with CR and LF encoded as `\r` and `\n`, so a multi-line message (e.g. the configuration printed at startup) appears on one line.
 
 ### Security
 
 * Values from the request that are echoed in OAI-PMH responses and error messages are now always XML-encoded.
 * The HTML record view now shows the metadata as escaped text.
 * The backend API key is masked in the configuration log output.
+* The provider no longer takes the baseURL from the client-supplied `Host` header; `OAIHandler.baseURL` is required.
+* The JSP pages no longer create HTTP sessions. Should a session ever be created, its cookie is `HttpOnly` and `Secure`, and the session id is never put into URLs.
+* Links in the HTML record view now URL-encode identifiers, set specs, metadata prefixes and resumption tokens, so a value containing `&` or `#` can no longer add parameters to the link.
+* Links and images in the HTML record view whose URL comes from the data (e.g. `dc:identifier`, `adminEmail`, schema locations) are only created for `http`, `https` and `mailto` URLs; other schemes such as `javascript:` are shown as text only.
+* CR and LF in log messages are encoded, so request values cannot forge log lines.
 * Container image: the base image is pinned by digest, the WAR is unpacked at build time, and Tomcat runs read-only with `autoDeploy` and `unpackWARs` disabled.
 
 ### Changed
 
 * Removed `commons-beanutils`.
 * Removed an obsolete Firefox workaround from the record view.
+* The footer links to the Open Archives Initiative as text instead of loading its logo from openarchives.org; the Content Security Policy now only allows images from the provider itself.
 
 ## [1.7.3] – 2026-11-21
 
