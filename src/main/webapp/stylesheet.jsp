@@ -153,28 +153,159 @@
   <xsl:template match="oai:metadata">
     <tr class="valign-top">
       <td>
-      <textarea class="xml-content-area" style="width:100%; height:200px; font-family:monospace; margin-bottom:10px;"><xsl:copy-of select="node()" /></textarea>
+      <!-- The metadata is written into the textarea as text, never as element nodes. Copied
+           elements would be serialized as HTML markup, and a metadata element named "textarea"
+           would close this textarea and turn the rest of the record into live HTML. -->
+      <textarea class="xml-content-area" style="width:100%; height:200px; font-family:monospace; margin-bottom:10px;"><xsl:apply-templates select="node()" mode="serialize" /></textarea>
       </td>
     </tr>
   </xsl:template>
 
+  <!-- Serialize XML as text. Nothing here may use disable-output-escaping: the output method
+       escapes "<" and "&" once more, so the browser shows the markup as text. -->
   <xsl:template match="*" mode="serialize">
-    <xsl:text disable-output-escaping="yes">&lt;</xsl:text>
+    <xsl:text>&lt;</xsl:text>
     <xsl:value-of select="name()"/>
+    <xsl:call-template name="serialize-namespaces"/>
     <xsl:apply-templates select="@*" mode="serialize" />
-    <xsl:text disable-output-escaping="yes">&gt;</xsl:text>
-    <xsl:apply-templates select="node()" mode="serialize" />
-    <xsl:text disable-output-escaping="yes">&lt;/</xsl:text>
-    <xsl:value-of select="name()"/>
-    <xsl:text disable-output-escaping="yes">&gt;</xsl:text>
+    <xsl:choose>
+      <xsl:when test="node()">
+        <xsl:text>&gt;</xsl:text>
+        <xsl:apply-templates select="node()" mode="serialize" />
+        <xsl:text>&lt;/</xsl:text>
+        <xsl:value-of select="name()"/>
+        <xsl:text>&gt;</xsl:text>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:text>/&gt;</xsl:text>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Declare a namespace where it is new or changed. On the record's root element, also
+       declare the namespaces from the OAI-PMH envelope that the record itself uses.
+       Browsers without namespace-axis support (Firefox) show no declarations. -->
+  <xsl:template name="serialize-namespaces">
+    <xsl:variable name="element" select="."/>
+    <xsl:variable name="isRoot" select="boolean(parent::oai:metadata)"/>
+    <xsl:for-each select="namespace::*[name() != 'xml']">
+      <xsl:variable name="prefix" select="name()"/>
+      <xsl:variable name="uri" select="string(.)"/>
+      <xsl:if test="not($element/../namespace::*[name() = $prefix and string(.) = $uri])
+                    or ($isRoot and ($element/descendant-or-self::*[namespace-uri() = $uri]
+                                     or $element/descendant-or-self::*/@*[namespace-uri() = $uri]))">
+        <xsl:text> xmlns</xsl:text>
+        <xsl:if test="$prefix != ''">
+          <xsl:text>:</xsl:text>
+          <xsl:value-of select="$prefix"/>
+        </xsl:if>
+        <xsl:text>="</xsl:text>
+        <xsl:call-template name="escape-xml">
+          <xsl:with-param name="text" select="$uri"/>
+        </xsl:call-template>
+        <xsl:text>"</xsl:text>
+      </xsl:if>
+    </xsl:for-each>
   </xsl:template>
 
   <xsl:template match="@*" mode="serialize">
     <xsl:text> </xsl:text>
     <xsl:value-of select="name()"/>
     <xsl:text>="</xsl:text>
-    <xsl:value-of select="."/>
+    <xsl:call-template name="escape-xml">
+      <xsl:with-param name="text" select="string(.)"/>
+    </xsl:call-template>
     <xsl:text>"</xsl:text>
+  </xsl:template>
+
+  <xsl:template match="text()" mode="serialize">
+    <xsl:call-template name="escape-xml">
+      <xsl:with-param name="text" select="string(.)"/>
+    </xsl:call-template>
+  </xsl:template>
+
+  <xsl:template match="comment()" mode="serialize">
+    <xsl:text>&lt;!--</xsl:text>
+    <xsl:value-of select="."/>
+    <xsl:text>--&gt;</xsl:text>
+  </xsl:template>
+
+  <xsl:template match="processing-instruction()" mode="serialize">
+    <xsl:text>&lt;?</xsl:text>
+    <xsl:value-of select="name()"/>
+    <xsl:text> </xsl:text>
+    <xsl:value-of select="."/>
+    <xsl:text>?&gt;</xsl:text>
+  </xsl:template>
+
+  <!-- XML-escape &, <, > and " so the text reads as the XML it came from -->
+  <xsl:template name="escape-xml">
+    <xsl:param name="text"/>
+    <xsl:variable name="amp">
+      <xsl:call-template name="replace">
+        <xsl:with-param name="text" select="$text"/>
+        <xsl:with-param name="from" select="'&amp;'"/>
+        <xsl:with-param name="to" select="'&amp;amp;'"/>
+      </xsl:call-template>
+    </xsl:variable>
+    <xsl:variable name="lt">
+      <xsl:call-template name="replace">
+        <xsl:with-param name="text" select="string($amp)"/>
+        <xsl:with-param name="from" select="'&lt;'"/>
+        <xsl:with-param name="to" select="'&amp;lt;'"/>
+      </xsl:call-template>
+    </xsl:variable>
+    <xsl:variable name="gt">
+      <xsl:call-template name="replace">
+        <xsl:with-param name="text" select="string($lt)"/>
+        <xsl:with-param name="from" select="'&gt;'"/>
+        <xsl:with-param name="to" select="'&amp;gt;'"/>
+      </xsl:call-template>
+    </xsl:variable>
+    <xsl:call-template name="replace">
+      <xsl:with-param name="text" select="string($gt)"/>
+      <xsl:with-param name="from" select="'&quot;'"/>
+      <xsl:with-param name="to" select="'&amp;quot;'"/>
+    </xsl:call-template>
+  </xsl:template>
+
+  <!-- Replace a single character. Long strings are split in half first, so the recursion depth
+       stays small even for text with thousands of occurrences (no StackOverflowError). -->
+  <xsl:template name="replace">
+    <xsl:param name="text"/>
+    <xsl:param name="from"/>
+    <xsl:param name="to"/>
+    <xsl:variable name="length" select="string-length($text)"/>
+    <xsl:choose>
+      <xsl:when test="not(contains($text, $from))">
+        <xsl:value-of select="$text"/>
+      </xsl:when>
+      <xsl:when test="$length &gt; 64">
+        <xsl:variable name="half" select="floor($length div 2)"/>
+        <xsl:call-template name="replace">
+          <xsl:with-param name="text" select="substring($text, 1, $half)"/>
+          <xsl:with-param name="from" select="$from"/>
+          <xsl:with-param name="to" select="$to"/>
+        </xsl:call-template>
+        <xsl:call-template name="replace">
+          <xsl:with-param name="text" select="substring($text, $half + 1)"/>
+          <xsl:with-param name="from" select="$from"/>
+          <xsl:with-param name="to" select="$to"/>
+        </xsl:call-template>
+      </xsl:when>
+      <xsl:when test="contains($text, $from)">
+        <xsl:value-of select="substring-before($text, $from)"/>
+        <xsl:value-of select="$to"/>
+        <xsl:call-template name="replace">
+          <xsl:with-param name="text" select="substring-after($text, $from)"/>
+          <xsl:with-param name="from" select="$from"/>
+          <xsl:with-param name="to" select="$to"/>
+        </xsl:call-template>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:value-of select="$text"/>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template match="oai:set" >

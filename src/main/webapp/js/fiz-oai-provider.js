@@ -1,16 +1,11 @@
 $(document).ready(function() {
-	var userAgent = navigator.userAgent.toLowerCase();
-
 	$('textarea').each(function() {
 		var $this = $(this);
 		$(this).css("width", '100%');
 
+		// The stylesheet writes the metadata as text, so the text content is the XML to show
 		var rawXml = $this.text().trim();
 		$this.val(rawXml);
-		if (userAgent.includes("firefox")) {
-			var md = $(this).html();
-			$(this).text(md);
-		}
 
 		var ta = $(this);
 		ta.css("display", 'none');
