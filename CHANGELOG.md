@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.7.4] – unreleased
+
+Security hardening release. Requires oai-backend 1.7.4 or later and a backend API key (see Upgrade notes).
+
+### Upgrade notes
+
+* The provider now sends an API key with every backend request. Configure the backend's read-only key with the environment variable `OAI_PROVIDER_BACKEND_API_KEY` or the property `FizOaiBackend.apiKey`. Without it, oai-backend 1.7.4 rejects the provider's requests.
+* Request parameters are now checked against an allow-list of URI characters. Requests with other characters in a parameter are answered with `badArgument`.
+* The property `OAIHandler.xmlEncodeSetSpec` has been removed; echoed request parameters are now always XML-encoded.
+* Set `OAIHandler.baseURL` in `oaicat.properties` when the provider runs behind a reverse proxy.
+
+### Security
+
+* Values from the request that are echoed in OAI-PMH responses and error messages are now always XML-encoded.
+* The HTML record view now shows the metadata as escaped text.
+* The backend API key is masked in the configuration log output.
+* Container image: the base image is pinned by digest, the WAR is unpacked at build time, and Tomcat runs read-only with `autoDeploy` and `unpackWARs` disabled.
+
+### Changed
+
+* Removed `commons-beanutils`.
+* Removed an obsolete Firefox workaround from the record view.
+
 ## [1.7.3] – 2026-11-21
 
 ### Changed
