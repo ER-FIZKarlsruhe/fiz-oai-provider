@@ -10,6 +10,8 @@
  */
 package ORG.oclc.oai.server.verb;
 
+import ORG.oclc.oai.util.OAIUtil;
+
 /**
  * An OAI cannotDisseminateFormatException
  *
@@ -22,6 +24,6 @@ public class CannotDisseminateFormatException extends Exception {
     private static final long serialVersionUID = 1L;
 
     public CannotDisseminateFormatException(String metadataPrefix) {
-	super("<error code=\"cannotDisseminateFormat\">\"" + metadataPrefix + "\" is not supported by the item or by the repository</error>");
+	super("<error code=\"cannotDisseminateFormat\">\"" + OAIUtil.xmlEncode(String.valueOf(metadataPrefix)) + "\" is not supported by the item or by the repository</error>");
     }
 }

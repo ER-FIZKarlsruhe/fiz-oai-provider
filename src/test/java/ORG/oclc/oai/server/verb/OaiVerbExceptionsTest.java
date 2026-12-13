@@ -64,6 +64,22 @@ public class OaiVerbExceptionsTest {
   }
 
   @Test
+  public void cannotDisseminateFormatExceptionXmlEncodesTheMetadataPrefix() {
+    String message = new CannotDisseminateFormatException("x</error><a href=\"y\">").getMessage();
+
+    assertEquals("<error code=\"cannotDisseminateFormat\">\"x&lt;/error&gt;&lt;a href=&quot;y&quot;&gt;\""
+        + " is not supported by the item or by the repository</error>", message);
+  }
+
+  @Test
+  public void idDoesNotExistExceptionXmlEncodesTheIdentifier() {
+    String message = new IdDoesNotExistException("oai:x:1<b>&").getMessage();
+
+    assertEquals("<error code=\"idDoesNotExist\">\"oai:x:1&lt;b&gt;&amp;\""
+        + " is unknown or illegal in this repository</error>", message);
+  }
+
+  @Test
   public void noItemsMatchExceptionCarriesTheNoRecordsMatchErrorCode() {
     assertEquals(
         "<error code=\"noRecordsMatch\">The combination of the values of the from, until, "

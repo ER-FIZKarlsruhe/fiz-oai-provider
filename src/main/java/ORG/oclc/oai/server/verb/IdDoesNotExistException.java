@@ -10,6 +10,8 @@
  */
 package ORG.oclc.oai.server.verb;
 
+import ORG.oclc.oai.util.OAIUtil;
+
 /**
  * An OAI idDoesNotExist Exception
  *
@@ -22,6 +24,6 @@ public class IdDoesNotExistException extends Exception {
     private static final long serialVersionUID = 1L;
 
     public IdDoesNotExistException(String identifier) {
-	super("<error code=\"idDoesNotExist\">\"" + identifier + "\" is unknown or illegal in this repository</error>");
+	super("<error code=\"idDoesNotExist\">\"" + OAIUtil.xmlEncode(String.valueOf(identifier)) + "\" is unknown or illegal in this repository</error>");
     }
 }

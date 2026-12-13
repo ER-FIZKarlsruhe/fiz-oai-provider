@@ -122,16 +122,36 @@ public abstract class ServerVerb {
         return sb.toString();
     }
 
-    protected static String getRequestElement(HttpServletRequest request,
-            List validParamNames,
-            String baseURL) {
-        return getRequestElement(request, validParamNames, baseURL, false);
+    /**
+     * The repository's baseURL, XML-encoded so it can be appended to the response as is.
+     * Uses the configured OAIHandler.baseURL; without one it falls back to the request URL,
+     * which contains the client-supplied Host header and therefore must never reach the
+     * response unencoded.
+     *
+     * @param properties the OAIHandler properties
+     * @param request the servlet request
+     * @return the XML-encoded baseURL
+     */
+    protected static String getXmlEncodedBaseURL(Properties properties, HttpServletRequest request) {
+        String baseURL = properties == null ? null : properties.getProperty("OAIHandler.baseURL");
+        if (baseURL == null) {
+            baseURL = request.getRequestURL().toString();
+        }
+        return OAIUtil.xmlEncode(baseURL);
     }
 
+    /**
+     * Build the OAI-PMH &lt;request&gt; element. Every echoed parameter value is XML-encoded:
+     * they are client input, and an unencoded value lets a client inject markup into the response.
+     *
+     * @param request the servlet request
+     * @param validParamNames the parameters to echo
+     * @param xmlEncodedBaseURL the baseURL, already XML-encoded (see getXmlEncodedBaseURL)
+     * @return the &lt;request&gt; element
+     */
     protected static String getRequestElement(HttpServletRequest request,
             List validParamNames,
-            String baseURL,
-            boolean xmlEncodeSetSpec) {
+            String xmlEncodedBaseURL) {
       StringBuilder sb = new StringBuilder();
         sb.append("<request");
         Enumeration params = request.getParameterNames();
@@ -143,17 +163,13 @@ public abstract class ServerVerb {
                     sb.append(" ");
                     sb.append(name);
                     sb.append("=\"");
-                    if (!xmlEncodeSetSpec && "set".equals(name)) {
-                        sb.append(value);
-                    } else {
-                        sb.append(OAIUtil.xmlEncode(value));
-                    }
+                    sb.append(OAIUtil.xmlEncode(value));
                     sb.append("\"");
                 }
             }
         }
         sb.append(">");
-        sb.append(baseURL);
+        sb.append(xmlEncodedBaseURL);
         sb.append("</request>");
         return sb.toString();
     }

@@ -47,6 +47,16 @@ public class FizOAICatalog extends AbstractCatalog {
 
   final static Logger logger = LogManager.getLogger(FizOAICatalog.class);
 
+  /**
+   * Allow-list for OAI-PMH argument values: the characters a URI may contain (RFC 3986
+   * unreserved and reserved characters plus '%'). OAI identifiers are URIs, setSpecs and
+   * metadataPrefixes are a subset, and resumption tokens use '@@' and '=' (provider tokens)
+   * or URL-safe Base64 (backend set tokens). Characters that can break out of XML markup
+   * ('<', '>', '"') and whitespace are rejected. The OAICat default regex is too narrow for
+   * the resumption tokens, so it is replaced here. Overridable via AbstractCatalog.paramRegex.
+   */
+  static final String DEFAULT_PARAM_REGEX = "^[A-Za-z0-9\\-._~:/?#\\[\\]@!$&'()*+,;=%]*$";
+
   private int maxListSize;
 
   private String backendBaseUrl;
@@ -58,7 +68,7 @@ public class FizOAICatalog extends AbstractCatalog {
     logger.info("Initializing FizOAICatalog...");
 
     String temp = properties.getProperty("FizOAICatalog.maxListSize");
-    setParamRegex("(.*?)");
+    setParamRegex(properties.getProperty("AbstractCatalog.paramRegex", DEFAULT_PARAM_REGEX));
     if (temp == null) {
       throw new IllegalArgumentException("FizOAICatalog." + "maxListSize is missing from the properties file");
     }

@@ -10,6 +10,8 @@
  */
 package ORG.oclc.oai.server.verb;
 
+import ORG.oclc.oai.util.OAIUtil;
+
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -55,15 +57,7 @@ public class ListSets extends ServerVerb {
 	    (Properties)context.get("OAIHandler.properties");
 	AbstractCatalog abstractCatalog =
 	    (AbstractCatalog)context.get("OAIHandler.catalog");
-	String baseURL = properties.getProperty("OAIHandler.baseURL");
-	if (baseURL == null) {
-	    try {
-		baseURL = request.getRequestURL().toString();
-	    } catch (java.lang.NoSuchMethodError f) {
-		LOGGER.debug("getRequestURL failed, retrying", f);
-		baseURL = request.getRequestURL().toString();
-	    }
-	}
+	String baseURL = getXmlEncodedBaseURL(properties, request);
         StringBuilder sb = new StringBuilder();
 	String oldResumptionToken = request.getParameter("resumptionToken");
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
@@ -119,7 +113,7 @@ public class ListSets extends ServerVerb {
 		    sb.append("</resumptionToken>");
         } else if (newResumptionToken != null) {
             sb.append("<resumptionToken>");
-            sb.append(newResumptionToken);
+            sb.append(OAIUtil.xmlEncode(newResumptionToken));
             sb.append("</resumptionToken>");
         }
 

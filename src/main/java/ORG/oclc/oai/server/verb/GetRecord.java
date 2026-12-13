@@ -65,15 +65,7 @@ public class GetRecord extends ServerVerb {
       Transformer serverTransformer) throws OAIInternalServerError, TransformerException {
     Properties properties = (Properties) context.get("OAIHandler.properties");
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
-    String baseURL = properties.getProperty("OAIHandler.baseURL");
-    if (baseURL == null) {
-      try {
-        baseURL = request.getRequestURL().toString();
-      } catch (java.lang.NoSuchMethodError f) {
-        LOGGER.debug("getRequestURL failed, retrying", f);
-        baseURL = request.getRequestURL().toString();
-      }
-    }
+    String baseURL = getXmlEncodedBaseURL(properties, request);
     StringBuilder sb = new StringBuilder();
     String identifier = request.getParameter("identifier");
     String metadataPrefix = request.getParameter("metadataPrefix");
