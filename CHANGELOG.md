@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.7.4] – unreleased
+## [1.7.4] – 2026-12-14
 
 Security hardening release. Requires oai-backend 1.7.4 or later and a backend API key (see Upgrade notes).
 
