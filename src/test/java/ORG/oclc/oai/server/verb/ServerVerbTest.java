@@ -105,19 +105,38 @@ public class ServerVerbTest {
   }
 
   @Test
-  public void getRequestElementXmlEncodesTheSetParamOnlyWhenRequested() {
+  public void getRequestElementAlwaysXmlEncodesTheSetParam() {
     HttpServletRequest request = mock(HttpServletRequest.class);
-    // getRequestElement is invoked twice below; a plain Enumeration is single-use, so return a
-    // fresh one on each call instead of exhausting the same instance on the first invocation.
     when(request.getParameterNames()).thenAnswer(invocation -> enumerationOf("set"));
-    when(request.getParameter("set")).thenReturn("a&b");
+    when(request.getParameter("set")).thenReturn("\"><x:script xmlns:x=\"http://www.w3.org/1999/xhtml\"/><a b=\"&");
     List validParamNames = Collections.singletonList("set");
 
-    String rawSet = ServerVerb.getRequestElement(request, validParamNames, "http://example.org/oai", false);
-    String encodedSet = ServerVerb.getRequestElement(request, validParamNames, "http://example.org/oai", true);
+    String element = ServerVerb.getRequestElement(request, validParamNames, "http://example.org/oai");
 
-    assertTrue(rawSet.contains("set=\"a&b\""));
-    assertTrue(encodedSet.contains("set=\"a&amp;b\""));
+    assertEquals("<request set=\"&quot;&gt;&lt;x:script xmlns:x=&quot;http://www.w3.org/1999/xhtml&quot;/&gt;"
+        + "&lt;a b=&quot;&amp;\">http://example.org/oai</request>", element);
+  }
+
+  @Test
+  public void getXmlEncodedBaseURLEncodesTheRequestUrlFallback() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getRequestURL()).thenReturn(new StringBuffer("http://evil\"><x/>/oai/OAIHandler"));
+
+    String baseURL = ServerVerb.getXmlEncodedBaseURL(new Properties(), request);
+
+    assertEquals("http://evil&quot;&gt;&lt;x/&gt;/oai/OAIHandler", baseURL);
+  }
+
+  @Test
+  public void getXmlEncodedBaseURLPrefersTheConfiguredBaseURL() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getRequestURL()).thenReturn(new StringBuffer("http://localhost:8080/oai/OAIHandler"));
+    Properties properties = new Properties();
+    properties.setProperty("OAIHandler.baseURL", "https://oai.example.org/oai/OAIHandler?a=1&b=2");
+
+    String baseURL = ServerVerb.getXmlEncodedBaseURL(properties, request);
+
+    assertEquals("https://oai.example.org/oai/OAIHandler?a=1&amp;b=2", baseURL);
   }
 
   @Test

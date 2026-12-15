@@ -150,6 +150,31 @@ public class ConfigurationService {
     return color;
   }
   
+  static final String BACKEND_API_KEY_ENV = "OAI_PROVIDER_BACKEND_API_KEY";
+  static final String BACKEND_API_KEY_PROPERTY = "FizOaiBackend.apiKey";
+
+  /**
+   * The API key the provider sends to the backend in the X-API-Key header. The environment
+   * variable OAI_PROVIDER_BACKEND_API_KEY takes precedence over the property
+   * FizOaiBackend.apiKey. Configure the backend's read-only key here, so a compromised
+   * provider cannot change backend data.
+   *
+   * @return the key, or null if none is configured
+   */
+  public String getBackendApiKey() {
+    String key = System.getenv(BACKEND_API_KEY_ENV);
+    if (StringUtils.isBlank(key)) {
+      key = properties.getProperty(BACKEND_API_KEY_PROPERTY);
+    }
+    return StringUtils.isBlank(key) ? null : key.trim();
+  }
+
+  /** Whether a property holds a secret (password, API key) that must never be logged. */
+  public static boolean isSecret(String propertyName) {
+    String name = propertyName.toLowerCase();
+    return name.contains("password") || name.contains("apikey") || name.contains("secret");
+  }
+
   public int getHttpSocketTimeout() {
       String property = properties.getProperty("http.socket.timeout");
       int timeout = SOCKET_TIMEOUT;

@@ -14,6 +14,8 @@
     <sonar.projectKey>fiz-oai-provider</sonar.projectKey>
     <sonar.projectName>fiz-oai-provider</sonar.projectName>
 
+    <dependencyCheckSuppressionFile>src/test/resources/suppress.xml</dependencyCheckSuppressionFile>
+
   </properties>
   
   <groupId>de.fiz-karlsruhe</groupId>
@@ -47,11 +49,6 @@
       <scope>provided</scope>
     </dependency>
 
-    <dependency>
-      <groupId>commons-beanutils</groupId>
-      <artifactId>commons-beanutils</artifactId>
-      <version>1.11.0</version>
-    </dependency>
     <dependency>
       <groupId>org.apache.httpcomponents.client5</groupId>
       <artifactId>httpclient5</artifactId>
@@ -91,7 +88,7 @@
     <dependency>
       <groupId>tools.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
-      <version>3.2.4</version>
+      <version>3.3.0</version>
     </dependency>
 
     <dependency>
@@ -250,15 +247,10 @@
             <contextPath>/oai</contextPath>
             <descriptor>${project.build.directory}/oai/WEB-INF/web.xml</descriptor>
           </webApp>
+          <!-- jetty-maven-plugin 10+ reads systemProperties as a map (<name>value</name>);
+               the old nested <systemProperty> form is silently ignored. -->
           <systemProperties>
-            <systemProperty>
-              <name>oai.provider.conf.folder</name>
-              <value>${project.build.directory}/oai/WEB-INF/</value>
-            </systemProperty>
-            <systemProperty>
-              <name>logback.configurationFile</name>
-              <value>${project.build.directory}/oai/WEB-INF/fiz-oai-provider-log4j.properties</value>
-            </systemProperty>
+            <oai.provider.conf.folder>${project.build.directory}/oai/WEB-INF/</oai.provider.conf.folder>
           </systemProperties>
         </configuration>
         <executions>

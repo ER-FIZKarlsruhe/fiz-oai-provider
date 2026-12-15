@@ -21,6 +21,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -92,6 +93,40 @@ public class OAIHandlerTest {
     } else {
       System.setProperty(key, value);
     }
+  }
+
+  private static Properties withBaseURL(String baseURL) {
+    Properties properties = new Properties();
+    if (baseURL != null) {
+      properties.setProperty("OAIHandler.baseURL", baseURL);
+    }
+    return properties;
+  }
+
+  @Test
+  public void requireBaseURLAcceptsAnAbsoluteHttpOrHttpsUrl() {
+    OAIHandler.requireBaseURL(withBaseURL("https://oai.example.org/oai/OAIHandler"));
+    OAIHandler.requireBaseURL(withBaseURL("http://localhost:8080/oai/OAIHandler"));
+  }
+
+  @Test
+  public void requireBaseURLRejectsAMissingOrBlankBaseURL() {
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL(null)));
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL("  ")));
+  }
+
+  @Test
+  public void requireBaseURLRejectsRelativeNonHttpAndMalformedUrls() {
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL("/oai/OAIHandler")));
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL("javascript:alert(1)")));
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL("ftp://oai.example.org/x")));
+    assertThrows(IllegalArgumentException.class, () -> OAIHandler.requireBaseURL(withBaseURL("https://oai example.org/")));
+  }
+
+  @Test
+  public void getAttributesRefusesPropertiesWithoutABaseURL() {
+    OAIHandler handler = new OAIHandler();
+    assertThrows(IllegalArgumentException.class, () -> handler.getAttributes(new Properties()));
   }
 
   @Test

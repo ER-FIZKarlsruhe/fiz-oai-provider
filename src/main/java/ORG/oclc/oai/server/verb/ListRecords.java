@@ -10,6 +10,8 @@
  */
 package ORG.oclc.oai.server.verb;
 
+import ORG.oclc.oai.util.OAIUtil;
+
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -68,17 +70,8 @@ public class ListRecords extends ServerVerb {
 
     Properties properties = (Properties) context.get("OAIHandler.properties");
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
-    boolean xmlEncodeSetSpec = "true".equalsIgnoreCase(properties.getProperty("OAIHandler.xmlEncodeSetSpec"));
     boolean urlEncodeSetSpec = !"false".equalsIgnoreCase(properties.getProperty("OAIHandler.urlEncodeSetSpec"));
-    String baseURL = properties.getProperty("OAIHandler.baseURL");
-    if (baseURL == null) {
-      try {
-        baseURL = request.getRequestURL().toString();
-      } catch (java.lang.NoSuchMethodError f) {
-        LOGGER.debug("getRequestURL failed, retrying", f);
-        baseURL = request.getRequestURL().toString();
-      }
-    }
+    String baseURL = getXmlEncodedBaseURL(properties, request);
     StringBuilder sb = new StringBuilder();
     String oldResumptionToken = request.getParameter("resumptionToken");
     String metadataPrefix = request.getParameter("metadataPrefix");
@@ -152,7 +145,7 @@ public class ListRecords extends ServerVerb {
           }
         } catch (NoItemsMatchException e) {
           LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+          sb.append(getRequestElement(request, validParamNames, baseURL));
           sb.append(e.getMessage());
         } catch (BadArgumentException e) {
           LOGGER.debug(e.getMessage(), e);
@@ -162,31 +155,31 @@ public class ListRecords extends ServerVerb {
           sb.append(e.getMessage());
         } catch (CannotDisseminateFormatException e) {
           LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+          sb.append(getRequestElement(request, validParamNames, baseURL));
           sb.append(e.getMessage());
         } catch (NoSetHierarchyException e) {
           LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+          sb.append(getRequestElement(request, validParamNames, baseURL));
           sb.append(e.getMessage());
         }
       } else {
         validParamNames = validParamNames2;
         requiredParamNames = requiredParamNames2;
         if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-          sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+          sb.append(getRequestElement(request, validParamNames, baseURL));
           sb.append(new BadArgumentException().getMessage());
         } else {
           try {
             listRecordsMap = abstractCatalog.listRecords(oldResumptionToken);
           } catch (BadResumptionTokenException e) {
             LOGGER.debug(e.getMessage(), e);
-            sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+            sb.append(getRequestElement(request, validParamNames, baseURL));
             sb.append(e.getMessage());
           }
         }
       }
       if (listRecordsMap != null) {
-        sb.append(getRequestElement(request, validParamNames, baseURL, xmlEncodeSetSpec));
+        sb.append(getRequestElement(request, validParamNames, baseURL));
         if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
           sb.append(new BadArgumentException().getMessage());
         } else {
@@ -219,7 +212,7 @@ public class ListRecords extends ServerVerb {
               sb.append("\"");
             }
             sb.append(">");
-            sb.append(newResumptionToken);
+            sb.append(OAIUtil.xmlEncode(newResumptionToken));
             sb.append("</resumptionToken>");
           } else if (oldResumptionToken != null) {
             sb.append("<resumptionToken />");

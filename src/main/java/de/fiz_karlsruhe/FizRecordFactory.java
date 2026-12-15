@@ -140,7 +140,7 @@ public class FizRecordFactory extends RecordFactory {
       tokenizer.nextToken();
       return tokenizer.nextToken();
     } catch (Exception e) {
-      logger.error("Cannot parse identifier " + identifier, e);
+      logger.error("Cannot parse identifier {}", identifier, e);
       return null;
     }
   }
@@ -170,7 +170,7 @@ public class FizRecordFactory extends RecordFactory {
    */
   @Override
   public String getLocalIdentifier(Object nativeItem) {
-    logger.debug("nativeItem: " + nativeItem);
+    logger.debug("nativeItem: {}", nativeItem);
     return ((Item) nativeItem).getIdentifier();
   }
   

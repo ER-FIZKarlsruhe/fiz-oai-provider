@@ -1,4 +1,4 @@
-<%@ page isELIgnored="false" %> 
+<%@ page session="false" %><%@ page isELIgnored="false" %> 
 <%@ page import="de.fiz_karlsruhe.service.ConfigurationService" %>
 
 <style>

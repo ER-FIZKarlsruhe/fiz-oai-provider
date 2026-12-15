@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import de.fiz_karlsruhe.OaiRuntimeException;
 import de.fiz_karlsruhe.model.*;
@@ -52,6 +53,11 @@ public class BackendService {
   private static final CloseableHttpClient HTTP_CLIENT = buildHttpClient();
 
   final static Logger logger = LogManager.getLogger(BackendService.class);
+
+  /** Header carrying the backend API key, see ApiKeyFilter in fiz-oai-backend. */
+  public static final String API_KEY_HEADER = "X-API-Key";
+
+  private static final AtomicBoolean MISSING_API_KEY_LOGGED = new AtomicBoolean();
 
   private static CloseableHttpClient buildHttpClient() {
     PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
@@ -345,6 +351,14 @@ public class BackendService {
             .setResponseTimeout(socketTimeout, TimeUnit.MILLISECONDS)
             .setConnectTimeout(connectionTimeout, TimeUnit.MILLISECONDS)
             .build());
+
+    String apiKey = configurationService.getBackendApiKey();
+    if (apiKey != null) {
+      httpGet.setHeader(API_KEY_HEADER, apiKey);
+    } else if (MISSING_API_KEY_LOGGED.compareAndSet(false, true)) {
+      logger.warn("No backend API key configured (OAI_PROVIDER_BACKEND_API_KEY / FizOaiBackend.apiKey): "
+          + "the backend will reject the provider's requests");
+    }
     return httpGet;
   }
 

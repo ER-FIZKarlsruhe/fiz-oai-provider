@@ -12,6 +12,7 @@ package ORG.oclc.oai.server.verb;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Properties;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,12 +50,7 @@ public class BadVerb extends ServerVerb {
 	sb.append(createResponseDate(new Date()));
 	sb.append("</responseDate>");
 	sb.append("<request>");
-	try {
-	    sb.append(request.getRequestURL().toString());
-	} catch (java.lang.NoSuchMethodError e) {
-	    LOGGER.debug("getRequestURL failed, retrying", e);
-	    sb.append(request.getRequestURL().toString());
-	}
+	sb.append(getXmlEncodedBaseURL((Properties) context.get("OAIHandler.properties"), request));
 	sb.append("</request>");
 	sb.append("<error code=\"badVerb\">Illegal verb</error>");
         sb.append("</OAI-PMH>");

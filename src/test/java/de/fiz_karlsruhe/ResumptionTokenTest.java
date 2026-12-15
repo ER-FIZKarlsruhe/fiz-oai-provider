@@ -261,4 +261,35 @@ public class ResumptionTokenTest {
 
   }
 
+  @Test
+  public void testTokenConstructorParsesEveryParameter() throws Exception {
+    ResumptionToken token = new ResumptionToken(
+        "rows=50@@searchMark=10.5072/38238@@set=a:b@@from=2000-01-01T00:00:00Z@@total=120"
+            + "@@until=2001-01-01T00:00:00Z@@metadataPrefix=oai_dc");
+
+    assertEquals(Integer.valueOf(50), token.getRows());
+    assertEquals("10.5072/38238", token.getSearchMark());
+    assertEquals("a:b", token.getSet());
+    assertEquals("2000-01-01T00:00:00Z", token.getFrom());
+    assertEquals(Long.valueOf(120), token.getTotal());
+    assertEquals("2001-01-01T00:00:00Z", token.getUntil());
+    assertEquals("oai_dc", token.getMetadataPrefix());
+  }
+
+  @Test(expected = BadResumptionTokenException.class)
+  public void testNonNumericTotalIsRejected() throws Exception {
+    new ResumptionToken("rows=50@@searchMark=abc@@total=many");
+  }
+
+  @Test(expected = BadResumptionTokenException.class)
+  public void testNonNumericRowsIsRejected() throws Exception {
+    new ResumptionToken("rows=x@@searchMark=abc@@total=1");
+  }
+
+  @Test(expected = BadResumptionTokenException.class)
+  public void testParameterNameInOtherCaseIsIgnored() throws Exception {
+    // "ROWS" passes the enum check but is not the field name, so rows stays unset
+    new ResumptionToken("ROWS=50@@searchMark=abc@@total=1");
+  }
+
 }

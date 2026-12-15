@@ -91,6 +91,44 @@ public class FizOAICatalogTest {
   }
 
   @Test
+  public void paramRegexAcceptsValidOaiArgumentValues() throws Exception {
+    FizOAICatalog catalog = new FizOAICatalog(prop);
+
+    assertTrue(catalog.isValidParam("oai_dc"));
+    assertTrue(catalog.isValidParam("2000-01-01T00:00:00Z"));
+    assertTrue(catalog.isValidParam("radar:datasets"));
+    assertTrue(catalog.isValidParam(OAI_IDENTIFIER));
+    assertTrue(catalog.isValidParam("oai:fiz-karlsruhe.de:10.1002/(SICI)1097-4636(199709)36:3;2-B"));
+    // provider resumption token (ListRecords/ListIdentifiers)
+    assertTrue(catalog.isValidParam(
+        "rows=50@@searchMark=10.5072/38238@@set=a:b@@from=2000-01-01T00:00:00Z@@total=3@@metadataPrefix=oai_dc"));
+    // backend set resumption token (URL-safe Base64)
+    assertTrue(catalog.isValidParam("eyJwYWdpbmdTdGF0ZSI6ImFiYy1fIiwiY3Vyc29yIjo1MH0"));
+    assertTrue(catalog.isValidParam("true"));
+  }
+
+  @Test
+  public void paramRegexRejectsMarkupAndWhitespace() throws Exception {
+    FizOAICatalog catalog = new FizOAICatalog(prop);
+
+    assertFalse(catalog.isValidParam("\"><x/>"));
+    assertFalse(catalog.isValidParam("a<b"));
+    assertFalse(catalog.isValidParam("a b"));
+    assertFalse(catalog.isValidParam("a\nb"));
+  }
+
+  @Test
+  public void paramRegexCanBeOverriddenByProperty() throws Exception {
+    Properties custom = new Properties();
+    custom.putAll(prop);
+    custom.setProperty("AbstractCatalog.paramRegex", "^[0-9]+$");
+    FizOAICatalog catalog = new FizOAICatalog(custom);
+
+    assertTrue(catalog.isValidParam("123"));
+    assertFalse(catalog.isValidParam("oai_dc"));
+  }
+
+  @Test
   public void testGetRecordIdDoesNotExist() throws Exception {
     FizOAICatalog catalog;
     try {
