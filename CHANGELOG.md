@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.7.5] – 2026-12-19
+## [Unreleased]
 
 OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15). Use this version together with oai-backend 1.8.
 
@@ -8,7 +8,6 @@ OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings
 
 * **Check the `oai_dc` format before the upgrade.** `GET /oai/health/ready` answers 503 unless the backend has a format `oai_dc` with the namespace `http://www.openarchives.org/OAI/2.0/oai_dc/` and the schema `http://www.openarchives.org/OAI/2.0/oai_dc.xsd`, exactly as written here (`http`, not `https`). With a Kubernetes readiness probe on this URL, a deployment whose format differs gets no traffic. The answer names the reason.
 * Local identifiers with characters outside the URI character set (a space, `#`, `<`, `"`, `%`, non-ASCII characters and others) are percent-escaped in the oai-identifier, for example `oai:example.org:a%20b`. These identifiers change for harvesters; a harvester that stored the old form sees the record under the new identifier. Identifiers such as DOIs and URNs are not affected.
-
 * The Identify configuration is checked at startup. The provider does not start if `Identify.repositoryName` or `Identify.adminEmail` is missing or illegal, or if `Identify.earliestDatestamp` or `Identify.deletedRecord` holds an illegal value. The log names every problem.
 * `AbstractCatalog.granularity` must be `YYYY-MM-DDThh:mm:ssZ` or be left out. The provider does not start with `YYYY-MM-DD`: the backend stores datestamps with seconds, and a repository that announces day granularity must not deliver them. A harvester that saw day granularity before sees the new value in the Identify response; day-only `from` and `until` arguments remain legal.
 * `Identify.deletedRecord` and `Identify.earliestDatestamp` are no longer required. The provider reads both from the backend (`GET /info/repository`, oai-backend 1.8) and announces what the backend reports, so Identify cannot contradict the backend any more. The properties are a fallback for an older backend and for a repository without items; you can remove them.
@@ -34,6 +33,8 @@ OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings
 * Responses no longer contain empty list containers: an item without formats gives `noMetadataFormats`, a resumed `ListSets` page without sets gives `badResumptionToken`, and `ListMetadataFormats` answers with HTTP 503 while the formats could not be read from the backend yet.
 * A record whose metadata cannot be loaded from the backend fails the request instead of being delivered with an empty `metadata` element.
 * `repositoryName` and the other configured values of the Identify response are XML-encoded, `granularity` is the value the date arguments are checked against, and `earliestDatestamp` is shown in that granularity.
+
+## [1.7.5] – 2026-12-19
 
 ### Security
 
