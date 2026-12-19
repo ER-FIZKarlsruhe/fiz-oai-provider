@@ -87,6 +87,24 @@ public class RecordFactoryTest {
   }
 
   @Test
+  public void createHeaderXmlEncodesDatestampAndSetSpecsFromTheBackend() {
+    Iterator setSpecs = Arrays.asList("Arts & Humanities", "a</setSpec><x/>").iterator();
+
+    String[] header = RecordFactory.createHeader("oai:test:1", "2020<x/>", setSpecs, false);
+
+    assertTrue(header[0].contains("<datestamp>2020&lt;x/&gt;</datestamp>"));
+    assertTrue(header[0].contains("<setSpec>Arts &amp; Humanities</setSpec>"));
+    assertTrue(header[0].contains("<setSpec>a&lt;/setSpec&gt;&lt;x/&gt;</setSpec>"));
+  }
+
+  @Test
+  public void createHeaderWritesAnEmptyElementForAMissingDatestamp() {
+    String[] header = RecordFactory.createHeader("oai:test:1", null, null, false);
+
+    assertTrue(header[0].contains("<datestamp></datestamp>"));
+  }
+
+  @Test
   public void createHeaderStaticVariantMarksDeletedRecords() {
     String[] header = RecordFactory.createHeader("oai:test:1", "2020-01-01", null, true);
 

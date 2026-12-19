@@ -132,6 +132,14 @@ public abstract class RecordFactory {
   }
 
   /**
+   * XML-encode a value that comes from the backend (datestamp, setSpec), so that a value
+   * containing {@code &} or {@code <} cannot break or extend the response.
+   */
+  public static String xmlEncodeOrEmpty(String value) {
+    return value == null ? "" : OAIUtil.xmlEncode(value);
+  }
+
+  /**
    * Create a "record" string from the specified components.
    *
    * @param identifier the OAI identifier
@@ -152,12 +160,12 @@ public abstract class RecordFactory {
     xmlHeader.append("><identifier>");
     xmlHeader.append(OAIUtil.xmlEncode(identifier));
     xmlHeader.append("</identifier><datestamp>");
-    xmlHeader.append(datestamp);
+    xmlHeader.append(xmlEncodeOrEmpty(datestamp));
     xmlHeader.append("</datestamp>");
     if (setSpecs != null) {
       while (setSpecs.hasNext()) {
         xmlHeader.append("<setSpec>");
-        xmlHeader.append((String) setSpecs.next());
+        xmlHeader.append(xmlEncodeOrEmpty((String) setSpecs.next()));
         xmlHeader.append("</setSpec>");
       }
     }
@@ -272,12 +280,12 @@ public abstract class RecordFactory {
     xmlRec.append("><identifier>");
     xmlRec.append(OAIUtil.xmlEncode(identifier));
     xmlRec.append("</identifier><datestamp>");
-    xmlRec.append(datestamp);
+    xmlRec.append(xmlEncodeOrEmpty(datestamp));
     xmlRec.append("</datestamp>");
     if (setSpecs != null) {
       while (setSpecs.hasNext()) {
         xmlRec.append("<setSpec>");
-        xmlRec.append((String) setSpecs.next());
+        xmlRec.append(xmlEncodeOrEmpty((String) setSpecs.next()));
         xmlRec.append("</setSpec>");
       }
     }

@@ -421,6 +421,22 @@ public class FizOAICatalogTest {
     assertTrue(setXml.contains("<dc:description>A description</dc:description>"));
   }
 
+  @Test(expected = ORG.oclc.oai.server.verb.BadResumptionTokenException.class)
+  public void listSetsAnswersBadResumptionTokenWhenTheBackendRejectsTheToken() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    when(backendService.searchSets("forged")).thenThrow(new BackendService.InvalidResumptionTokenException());
+
+    catalog.listSets("forged");
+  }
+
+  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
+  public void listSetsAnswersInternalServerErrorWhenTheBackendReturnsNoResult() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    when(backendService.searchSets("tok")).thenReturn(null);
+
+    catalog.listSets("tok");
+  }
+
   @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
   public void listSetsWrapsABackendExceptionAsInternalServerError() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());

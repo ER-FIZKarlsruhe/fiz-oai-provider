@@ -321,8 +321,11 @@ public class BackendService {
             if (statusCode == 200) {
                 String json = EntityUtils.toString(response.getEntity());
                 result = OBJECT_MAPPER.readValue(json, ListSetsResult.class);
+            } else if (statusCode == 400) {
+                // The backend answers 400 for a resumption token it cannot read
+                throw new InvalidResumptionTokenException();
             } else {
-                logger.warn("Non-200 status when calling searchSets: {}", statusCode);
+                throw new IOException("Unexpected status " + statusCode + " when calling searchSets");
             }
         } catch (IOException e) {
             logger.error("Error on searchSets", e);
@@ -360,6 +363,15 @@ public class BackendService {
           + "the backend will reject the provider's requests");
     }
     return httpGet;
+  }
+
+  /** The backend rejected the resumption token of a set search (HTTP 400). */
+  public static class InvalidResumptionTokenException extends IOException {
+    private static final long serialVersionUID = 1L;
+
+    public InvalidResumptionTokenException() {
+      super("The backend rejected the resumption token");
+    }
   }
 
 }

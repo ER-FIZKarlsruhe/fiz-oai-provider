@@ -94,6 +94,25 @@ public class ListMetadataFormatsTest {
     assertTrue(result.contains("<error code=\"badArgument\">"));
   }
 
+  @Test
+  public void constructXmlEncodesFormatValuesFromTheBackend() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    Format itemFormat = new Format();
+    itemFormat.setMetadataPrefix("ra<dar");
+    itemFormat.setSchemaLocation("http://example.org/schema?a=1&b=2");
+    itemFormat.setSchemaNamespace("http://example.org/ns\"><x/>");
+    when(catalog.getSchemaLocations("oai:example.org:1")).thenReturn(List.of(itemFormat));
+    HttpServletRequest request = VerbTestSupport.mockRequest(params("oai:example.org:1"));
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result =
+        ListMetadataFormats.construct(VerbTestSupport.context(new Properties(), catalog), request, response, null);
+
+    assertTrue(result.contains("<metadataPrefix>ra&lt;dar</metadataPrefix>"));
+    assertTrue(result.contains("<schema>http://example.org/schema?a=1&amp;b=2</schema>"));
+    assertTrue(result.contains("<metadataNamespace>http://example.org/ns&quot;&gt;&lt;x/&gt;</metadataNamespace>"));
+  }
+
   private static Map<String, String> params(String identifier) {
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "ListMetadataFormats");

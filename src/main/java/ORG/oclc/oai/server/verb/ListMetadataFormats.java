@@ -23,6 +23,8 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
+import ORG.oclc.oai.server.catalog.RecordFactory;
+import ORG.oclc.oai.util.OAIUtil;
 import de.fiz_karlsruhe.FormatRegistry;
 import de.fiz_karlsruhe.model.Format;
 
@@ -88,16 +90,16 @@ public class ListMetadataFormats extends ServerVerb {
           
           sb.append("<metadataFormat>");
           sb.append("<metadataPrefix>");
-          sb.append(oaiSchemaLabel);
+          sb.append(RecordFactory.xmlEncodeOrEmpty(oaiSchemaLabel));
           sb.append("</metadataPrefix>");
           sb.append("<schema>");
           if (schemaURL != null) {
-        	  sb.append(schemaURL);
+        	  sb.append(OAIUtil.xmlEncode(schemaURL));
           }
           sb.append("</schema>");
           sb.append("<metadataNamespace>");
           if (namespaceURI != null) {
-            sb.append(namespaceURI);
+            sb.append(OAIUtil.xmlEncode(namespaceURI));
           }
           sb.append("</metadataNamespace>");
           sb.append("</metadataFormat>");
@@ -115,16 +117,16 @@ public class ListMetadataFormats extends ServerVerb {
             sb.append("<metadataFormat>");
             sb.append("<metadataPrefix>");
             // make sure it's a space that separates them
-            sb.append(format.getMetadataPrefix());
+            sb.append(RecordFactory.xmlEncodeOrEmpty(format.getMetadataPrefix()));
             sb.append("</metadataPrefix>");
             sb.append("<schema>");
             if (schemaURL != null) {
-            	sb.append(schemaURL);
+            	sb.append(OAIUtil.xmlEncode(schemaURL));
             }
             sb.append("</schema>");
             sb.append("<metadataNamespace>");
             if (namespaceURI != null) {
-              sb.append(namespaceURI);
+              sb.append(OAIUtil.xmlEncode(namespaceURI));
             }
             sb.append("</metadataNamespace>");
             sb.append("</metadataFormat>");
