@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.7.5] – 2026-12-19
 
 ### Security
 
