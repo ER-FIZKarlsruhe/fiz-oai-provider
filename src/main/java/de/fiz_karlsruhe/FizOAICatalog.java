@@ -501,9 +501,18 @@ public class FizOAICatalog extends AbstractCatalog {
       return toResultMap(fetchSets(resumptionToken));
   }
 
-  private ListSetsResult fetchSets(String resumptionToken) throws OAIInternalServerError {
+  private ListSetsResult fetchSets(String resumptionToken) throws OAIInternalServerError, BadResumptionTokenException {
       try {
-          return backendService.searchSets(resumptionToken);
+          ListSetsResult result = backendService.searchSets(resumptionToken);
+          if (result == null || result.getSets() == null) {
+              throw new OAIInternalServerError("Cannot retrieve sets from backend");
+          }
+          return result;
+      } catch (BackendService.InvalidResumptionTokenException e) {
+          logger.info("The backend rejected the ListSets resumptionToken");
+          throw new BadResumptionTokenException();
+      } catch (OAIInternalServerError e) {
+          throw e;
       } catch (Exception e) {
           // Log the original cause
           logger.error("Error retrieving sets from backend", e);

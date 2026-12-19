@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+* Values from the backend that are written into OAI-PMH responses are now XML-encoded: the datestamp and the setSpecs of a record header, and metadataPrefix, schema and metadataNamespace in `ListMetadataFormats`. A value containing `&` or `<` no longer makes the response malformed.
+* `ListSets` with a resumption token that the backend rejects is now answered with `badResumptionToken` instead of HTTP 500. Needs oai-backend with the new set resumption token (see its changelog); with an older backend an invalid token is still answered with HTTP 500.
+* The log file now also rolls over at 100 MB, and rolled files are deleted after 40 days or once they exceed 5 GB in total, so a flood of requests cannot fill the log volume.
+
 ## [1.7.4] – 2026-12-14
 
 Security hardening release. Requires oai-backend 1.7.4 or later and a backend API key (see Upgrade notes).
