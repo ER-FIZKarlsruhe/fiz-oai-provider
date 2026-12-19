@@ -101,7 +101,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-06: the argument check must not depend on what the query returns. */
   @Test
-  @KnownDeviation("C-06")
   public void listWithIllegalArgumentIsBadArgumentWhenNothingMatches() throws Exception {
     for (String verb : LIST_VERBS) {
       assertOaiError(get("verb", verb, "metadataPrefix", "oai_dc", "set", SET_EMPTY, "foo", "bar"), "badArgument");
@@ -110,7 +109,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-06: a repeated argument is a badArgument, whatever the query returns. */
   @Test
-  @KnownDeviation("C-06")
   public void listWithRepeatedArgumentIsBadArgumentWhenNothingMatches() throws Exception {
     for (String verb : LIST_VERBS) {
       assertOaiError(get("verb", verb, "metadataPrefix", "oai_dc", "metadataPrefix", "radar", "set", SET_EMPTY),
@@ -123,7 +121,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
    * to a harvester has to stay a valid OAI-PMH response.
    */
   @Test
-  @KnownDeviation("C-06")
   public void nonStandardRenderHtmlArgumentKeepsTheResponseValid() throws Exception {
     OaiResponse response = get("verb", "Identify", "renderHtml", "false");
     assertNull(response.describe() + ": response must validate against OAI-PMH.xsd\n" + response.body(),
@@ -166,7 +163,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-05: a value that looks like a date but is none has illegal syntax. */
   @Test
-  @KnownDeviation("C-05")
   public void impossibleCalendarDateIsBadArgument() throws Exception {
     for (String verb : LIST_VERBS) {
       assertOaiError(get("verb", verb, "metadataPrefix", "oai_dc", "set", "fiz", "from", "2023-13-45"),
@@ -175,7 +171,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
   }
 
   @Test
-  @KnownDeviation("C-05")
   public void impossibleTimeIsBadArgument() throws Exception {
     for (String verb : LIST_VERBS) {
       assertOaiError(get("verb", verb, "metadataPrefix", "oai_dc", "set", "fiz", "until", "2023-02-30T25:61:61Z"),
@@ -185,7 +180,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-05: only YYYY-MM-DD and YYYY-MM-DDThh:mm:ssZ are legal, nothing in between. */
   @Test
-  @KnownDeviation("C-05")
   public void truncatedTimestampIsBadArgument() throws Exception {
     for (String verb : LIST_VERBS) {
       assertOaiError(get("verb", verb, "metadataPrefix", "oai_dc", "set", "fiz", "from", "2020-01-01T10"),
@@ -198,44 +192,37 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
   // ---- the request element on badArgument (3.2, C-01) ----
 
   @Test
-  @KnownDeviation("C-01")
   public void getRecordBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "GetRecord", "metadataPrefix", "oai_dc"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void identifyBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "Identify", "metadataPrefix", "oai_dc"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void listIdentifiersBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListIdentifiers", "set", "fiz"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void listRecordsBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListRecords", "metadataPrefix", "oai_dc", "from", "2020-02-01", "until",
         "2020-01-01"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void listSetsBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListSets", "set", "fiz"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void listMetadataFormatsBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListMetadataFormats", "metadataPrefix", "oai_dc"));
   }
 
   @Test
-  @KnownDeviation("C-01")
   public void exclusiveResumptionTokenBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListRecords", "resumptionToken", "anyToken", "metadataPrefix", "oai_dc"));
   }
@@ -275,21 +262,18 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-02: the same identifier must not make ListMetadataFormats fail with HTTP 500. */
   @Test
-  @KnownDeviation("C-02")
   public void listMetadataFormatsWithMalformedIdentifierIsIdDoesNotExist() throws Exception {
     assertOaiError(get("verb", "ListMetadataFormats", "identifier", "abc"), "idDoesNotExist");
   }
 
   /** C-07: an identifier with another scheme or namespace is not an identifier of this repository. */
   @Test
-  @KnownDeviation("C-07")
   public void identifierWithForeignSchemeIsIdDoesNotExist() throws Exception {
     assertOaiError(get("verb", "GetRecord", "identifier", "foo:bar:10.0133/10000386", "metadataPrefix", "oai_dc"),
         "idDoesNotExist");
   }
 
   @Test
-  @KnownDeviation("C-07")
   public void identifierWithForeignNamespaceIsIdDoesNotExist() throws Exception {
     assertOaiError(get("verb", "GetRecord", "identifier", "oai:example.org:10.0133/10000386", "metadataPrefix",
         "oai_dc"), "idDoesNotExist");
@@ -308,7 +292,6 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
 
   /** C-10: an item without formats must give the error, not an empty ListMetadataFormats. */
   @Test
-  @KnownDeviation("C-10")
   public void itemWithoutFormatsIsNoMetadataFormats() throws Exception {
     assertOaiError(get("verb", "ListMetadataFormats", "identifier", ID_PREFIX + ITEM_NO_FORMATS),
         "noMetadataFormats");

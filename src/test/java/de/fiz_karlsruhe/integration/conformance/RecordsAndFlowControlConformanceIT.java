@@ -263,7 +263,6 @@ public class RecordsAndFlowControlConformanceIT extends ConformanceTestBase {
 
   /** C-08: a token that lost its metadataPrefix must not end in HTTP 500. */
   @Test
-  @KnownDeviation("C-08")
   public void tokenWithoutMetadataPrefixIsBadResumptionToken() throws Exception {
     String token = "rows=100@@searchMark=" + MARK_PAGE_2 + "@@set=" + SET_PAGED + "@@total=150";
     for (String verb : LIST_VERBS) {
@@ -273,7 +272,6 @@ public class RecordsAndFlowControlConformanceIT extends ConformanceTestBase {
 
   /** C-08: a token with a metadataPrefix the repository does not have must not end in HTTP 500. */
   @Test
-  @KnownDeviation("C-08")
   public void tokenWithUnknownMetadataPrefixIsBadResumptionToken() throws Exception {
     String token = "rows=100@@searchMark=" + MARK_PAGE_2 + "@@set=" + SET_PAGED
         + "@@total=150@@metadataPrefix=no_such_format";

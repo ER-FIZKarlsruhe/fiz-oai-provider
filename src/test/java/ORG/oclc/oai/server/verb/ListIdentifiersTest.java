@@ -56,18 +56,15 @@ public class ListIdentifiersTest {
     assertTrue(result.contains(HEADER));
   }
 
-  @Test
-  public void constructReportsBadArgumentWhenTheRepositoryIsNotHarvestable() throws Exception {
+  /** OAIHandler answers this exception with HTTP 503 and Retry-After; it is no badArgument. */
+  @Test(expected = OAIServiceUnavailableException.class)
+  public void constructSignalsServiceUnavailableWhenTheRepositoryIsNotHarvestable() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
     when(catalog.isHarvestable()).thenReturn(false);
     HttpServletRequest request = VerbTestSupport.mockRequest(params("oai_dc", null));
     HttpServletResponse response = mock(HttpServletResponse.class);
 
-    String result =
-        ListIdentifiers.construct(VerbTestSupport.context(new Properties(), catalog), request, response, null);
-
-    assertTrue(result.contains("Database is unavailable for harvesting"));
-    assertFalse(result.contains("<ListIdentifiers>"));
+    ListIdentifiers.construct(VerbTestSupport.context(new Properties(), catalog), request, response, null);
   }
 
   @Test

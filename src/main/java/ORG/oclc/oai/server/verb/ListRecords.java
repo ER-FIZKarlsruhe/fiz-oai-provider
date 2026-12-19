@@ -10,10 +10,8 @@
  */
 package ORG.oclc.oai.server.verb;
 
-import ORG.oclc.oai.util.OAIUtil;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -25,7 +23,6 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
-import de.fiz_karlsruhe.FormatRegistry;
 
 /**
  * Represents an OAI ListRecords Verb response. This class is used on both the
@@ -42,13 +39,11 @@ public class ListRecords extends ServerVerb {
     validParamNames1.add("until");
     validParamNames1.add("set");
     validParamNames1.add("metadataPrefix");
-    validParamNames1.add("renderHtml");
   }
   private static ArrayList validParamNames2 = new ArrayList();
   static {
     validParamNames2.add("verb");
     validParamNames2.add("resumptionToken");
-    validParamNames2.add("renderHtml");
   }
   private static ArrayList requiredParamNames1 = new ArrayList();
   static {
@@ -65,165 +60,56 @@ public class ListRecords extends ServerVerb {
    * Server-side method to construct an xml response to a ListRecords verb.
    */
   public static String construct(HashMap context, HttpServletRequest request, HttpServletResponse response,
-    Transformer serverTransformer) throws OAIInternalServerError, TransformerException {
-    LOGGER.debug("ListRecords.construct: entered");
-
+      Transformer serverTransformer) throws OAIInternalServerError, TransformerException {
     Properties properties = (Properties) context.get("OAIHandler.properties");
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
     boolean urlEncodeSetSpec = !"false".equalsIgnoreCase(properties.getProperty("OAIHandler.urlEncodeSetSpec"));
-    String baseURL = getXmlEncodedBaseURL(properties, request);
-    StringBuilder sb = new StringBuilder();
     String oldResumptionToken = request.getParameter("resumptionToken");
-    String metadataPrefix = request.getParameter("metadataPrefix");
-
-    if (metadataPrefix != null && metadataPrefix.length() == 0)
-      metadataPrefix = null;
-
-    sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
-    sb.append("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"");
-    sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
-    String extraXmlns = properties.getProperty("OAIHandler.extraXmlns");
-    if (extraXmlns != null)
-      sb.append(" ").append(extraXmlns);
-    sb.append(" xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/");
-    sb.append(" http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd\">");
-    sb.append("<responseDate>");
-    sb.append(createResponseDate(new Date()));
-    sb.append("</responseDate>");
+    LOGGER.info("ListRecords construct: {}", oldResumptionToken);
 
     if (!abstractCatalog.isHarvestable()) {
-      sb.append("<request verb=\"ListRecords\">");
-      sb.append(baseURL);
-      sb.append("</request>");
-      sb.append("<error code=\"badArgument\">Database is unavailable for harvesting</error>");
-    } else {
-
-      Map listRecordsMap = null;
-
-      ArrayList validParamNames = null;
-      ArrayList requiredParamNames = null;
-      if (oldResumptionToken == null) {
-        validParamNames = validParamNames1;
-        requiredParamNames = requiredParamNames1;
-        String from = request.getParameter("from");
-        String until = request.getParameter("until");
-        try {
-          if (from != null && from.length() > 0 && from.length() < 10) {
-            throw new BadArgumentException();
-          }
-          if (until != null && until.length() > 0 && until.length() < 10) {
-            throw new BadArgumentException();
-          }
-          if (from != null && until != null && from.length() != until.length()) {
-            throw new BadArgumentException();
-          }
-          if (from == null || from.length() == 0) {
-            from = "0001-01-01";
-          }
-          if (until == null || until.length() == 0) {
-            until = "9999-12-31";
-          }
-          from = abstractCatalog.toFinestFrom(from);
-          until = abstractCatalog.toFinestUntil(until);
-          if (from.compareTo(until) > 0)
-            throw new BadArgumentException();
-          String set = request.getParameter("set");
-          if (set != null) {
-            if (set.length() == 0)
-              set = null;
-            else if (urlEncodeSetSpec)
-              set = set.replace(' ', '+');
-          }
-          FormatRegistry formatRegistry = abstractCatalog.getFormatRegistry();
-          if (metadataPrefix == null) {
-            throw new BadArgumentException();
-          }
-          if (!formatRegistry.containsValue(metadataPrefix)) {
-            throw new CannotDisseminateFormatException(metadataPrefix);
-          } else {
-            listRecordsMap = abstractCatalog.listRecords(from, until, set, metadataPrefix);
-          }
-        } catch (NoItemsMatchException e) {
-          LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL));
-          sb.append(e.getMessage());
-        } catch (BadArgumentException e) {
-          LOGGER.debug(e.getMessage(), e);
-          sb.append("<request verb=\"ListRecords\">");
-          sb.append(baseURL);
-          sb.append("</request>");
-          sb.append(e.getMessage());
-        } catch (CannotDisseminateFormatException e) {
-          LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL));
-          sb.append(e.getMessage());
-        } catch (NoSetHierarchyException e) {
-          LOGGER.debug(e.getMessage(), e);
-          sb.append(getRequestElement(request, validParamNames, baseURL));
-          sb.append(e.getMessage());
-        }
-      } else {
-        validParamNames = validParamNames2;
-        requiredParamNames = requiredParamNames2;
-        if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-          sb.append(getRequestElement(request, validParamNames, baseURL));
-          sb.append(new BadArgumentException().getMessage());
-        } else {
-          try {
-            listRecordsMap = abstractCatalog.listRecords(oldResumptionToken);
-          } catch (BadResumptionTokenException e) {
-            LOGGER.debug(e.getMessage(), e);
-            sb.append(getRequestElement(request, validParamNames, baseURL));
-            sb.append(e.getMessage());
-          }
-        }
-      }
-      if (listRecordsMap != null) {
-        sb.append(getRequestElement(request, validParamNames, baseURL));
-        if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-          sb.append(new BadArgumentException().getMessage());
-        } else {
-          sb.append("<ListRecords>\n");
-          Iterator records = (Iterator) listRecordsMap.get("records");
-          while (records.hasNext()) {
-            sb.append((String) records.next());
-            sb.append("\n");
-          }
-          Map newResumptionMap = (Map) listRecordsMap.get("resumptionMap");
-          if (newResumptionMap != null) {
-            String newResumptionToken = (String) newResumptionMap.get("resumptionToken");
-            String expirationDate = (String) newResumptionMap.get("expirationDate");
-            String completeListSize = (String) newResumptionMap.get("completeListSize");
-            String cursor = (String) newResumptionMap.get("cursor");
-            sb.append("<resumptionToken");
-            if (expirationDate != null) {
-              sb.append(" expirationDate=\"");
-              sb.append(expirationDate);
-              sb.append("\"");
-            }
-            if (completeListSize != null) {
-              sb.append(" completeListSize=\"");
-              sb.append(completeListSize);
-              sb.append("\"");
-            }
-            if (cursor != null) {
-              sb.append(" cursor=\"");
-              sb.append(cursor);
-              sb.append("\"");
-            }
-            sb.append(">");
-            sb.append(OAIUtil.xmlEncode(newResumptionToken));
-            sb.append("</resumptionToken>");
-          } else if (oldResumptionToken != null) {
-            sb.append("<resumptionToken />");
-          }
-          sb.append("</ListRecords>");
-        }
-      }
+      throw new OAIServiceUnavailableException("The repository is unavailable for harvesting");
     }
-    sb.append("</OAI-PMH>");
-    LOGGER.debug("ListRecords.constructListRecords: returning: {}", sb.toString());
-    
-    return render(response, "text/xml; charset=UTF-8", sb.toString(), serverTransformer);
+
+    // resumptionToken is an exclusive argument: with it, no other argument is legal
+    ArrayList validParamNames = oldResumptionToken == null ? validParamNames1 : validParamNames2;
+    ArrayList requiredParamNames = oldResumptionToken == null ? requiredParamNames1 : requiredParamNames2;
+
+    String result = buildResponse(properties, request, validParamNames, true, () -> {
+      // all arguments are checked before the backend is asked, so that an illegal argument
+      // is reported whatever the query would return
+      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
+        throw new BadArgumentException();
+      }
+      Map resultMap;
+      if (oldResumptionToken == null) {
+        String metadataPrefix = request.getParameter("metadataPrefix");
+        String[] dateRange = getDateRange(request, abstractCatalog);
+        String set = emptyToNull(request.getParameter("set"));
+        if (set != null && urlEncodeSetSpec) {
+          set = set.replace(' ', '+');
+        }
+        if (!abstractCatalog.getFormatRegistry().containsValue(metadataPrefix)) {
+          throw new CannotDisseminateFormatException(metadataPrefix);
+        }
+        resultMap = abstractCatalog.listRecords(dateRange[0], dateRange[1], set, metadataPrefix);
+      } else {
+        resultMap = abstractCatalog.listRecords(oldResumptionToken);
+      }
+
+      StringBuilder sb = new StringBuilder();
+      sb.append("<ListRecords>\n");
+      Iterator entries = (Iterator) resultMap.get("records");
+      while (entries.hasNext()) {
+        sb.append((String) entries.next());
+        sb.append("\n");
+      }
+      appendResumptionToken(sb, (Map) resultMap.get("resumptionMap"), oldResumptionToken);
+      sb.append("</ListRecords>");
+      return sb.toString();
+    });
+    LOGGER.debug("ListRecords.construct: returning: {}", result);
+
+    return render(response, "text/xml; charset=UTF-8", result, serverTransformer);
   }
 }

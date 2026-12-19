@@ -430,6 +430,101 @@ public class OAIHandlerTest {
     assertTrue(result.contains("<error code=\"badVerb\">Illegal verb</error>"));
   }
 
+  // --- maintenance modes (OAI-PMH 3.1.2.2): HTTP 503 with Retry-After ---------------------
+
+  @Test
+  public void doGetAnswers503WithRetryAfterWhenTheServiceIsUnavailable() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    Properties requestProperties = new Properties();
+    requestProperties.setProperty("OAIHandler.serviceUnavailable", "true");
+    requestProperties.setProperty("OAIHandler.retryAfterSeconds", "120");
+    HashMap globalAttributes = new HashMap();
+    globalAttributes.put("OAIHandler.properties", requestProperties);
+    handler.attributesMap.put("global", globalAttributes);
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    handler.doGet(request, response);
+
+    verify(response).setHeader("Retry-After", "120");
+    verify(response).sendError(org.mockito.ArgumentMatchers.eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE),
+        org.mockito.ArgumentMatchers.anyString());
+  }
+
+  @Test
+  public void isServiceUnavailableIsOnlyTrueForTheValueTrue() {
+    OAIHandler handler = new OAIHandler();
+    Properties properties = new Properties();
+    assertFalse(handler.isServiceUnavailable(properties));
+    properties.setProperty("OAIHandler.serviceUnavailable", "false");
+    assertFalse(handler.isServiceUnavailable(properties));
+    properties.setProperty("OAIHandler.serviceUnavailable", " TRUE ");
+    assertTrue(handler.isServiceUnavailable(properties));
+  }
+
+  @Test
+  public void doGetAnswers503WithRetryAfterWhenAVerbSignalsServiceUnavailable() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    Properties requestProperties = new Properties();
+    requestProperties.setProperty("ExtensionVerbs.UnavailableVerb", UnavailableVerb.class.getName());
+    HashMap globalAttributes = new HashMap();
+    globalAttributes.put("OAIHandler.properties", requestProperties);
+    handler.attributesMap.put("global", globalAttributes);
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getPathInfo()).thenReturn("/extension");
+    when(request.getParameter("verb")).thenReturn("UnavailableVerb");
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    handler.doGet(request, response);
+
+    verify(response).setHeader("Retry-After", "600");
+    verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "not harvestable");
+  }
+
+  @Test
+  public void retryAfterFallsBackToTheDefaultForAnIllegalValue() {
+    Properties properties = new Properties();
+    assertEquals(600, OAIHandler.getRetryAfterSeconds(properties));
+    properties.setProperty("OAIHandler.retryAfterSeconds", "soon");
+    assertEquals(600, OAIHandler.getRetryAfterSeconds(properties));
+    properties.setProperty("OAIHandler.retryAfterSeconds", "-5");
+    assertEquals(600, OAIHandler.getRetryAfterSeconds(properties));
+  }
+
+  // --- renderHtml is no OAI-PMH argument --------------------------------------------------
+
+  @Test
+  public void theVerbsDoNotSeeTheRenderHtmlParameter() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getParameter("renderHtml")).thenReturn("true");
+    when(request.getParameterValues("renderHtml")).thenReturn(new String[] {"true"});
+    when(request.getParameter("verb")).thenReturn("Identify");
+    when(request.getParameterNames())
+        .thenReturn(java.util.Collections.enumeration(java.util.List.of("verb", "renderHtml")));
+    when(request.getParameterMap())
+        .thenReturn(Map.of("verb", new String[] {"Identify"}, "renderHtml", new String[] {"true"}));
+
+    HttpServletRequest oaiRequest = new OAIHandler.OaiArgumentsRequest(request);
+
+    assertNull(oaiRequest.getParameter("renderHtml"));
+    assertNull(oaiRequest.getParameterValues("renderHtml"));
+    assertEquals("Identify", oaiRequest.getParameter("verb"));
+    assertEquals(java.util.List.of("verb"), java.util.Collections.list(oaiRequest.getParameterNames()));
+    assertEquals(java.util.Set.of("verb"), oaiRequest.getParameterMap().keySet());
+  }
+
+  /** An extension verb that cannot answer at the moment. */
+  public static class UnavailableVerb {
+    public static void init(Properties properties) {
+      // no-op: required by the ExtensionVerbs contract
+    }
+
+    public static String construct(HashMap context, HttpServletRequest request, HttpServletResponse response,
+        Transformer transformer) {
+      throw new ORG.oclc.oai.server.verb.OAIServiceUnavailableException("not harvestable");
+    }
+  }
+
   private static void writeIdentityHtmlStylesheet(File file) throws Exception {
     try (FileWriter writer = new FileWriter(file)) {
       writer.write("<?xml version=\"1.0\"?>\n"

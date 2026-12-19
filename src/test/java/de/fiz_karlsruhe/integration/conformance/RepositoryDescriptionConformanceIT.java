@@ -81,7 +81,6 @@ public class RepositoryDescriptionConformanceIT extends ConformanceTestBase {
 
   /** C-11: adminEmail holds an e-mail address, not a mailto: URI. */
   @Test
-  @KnownDeviation("C-11")
   public void adminEmailIsAnEmailAddress() throws Exception {
     for (String adminEmail : get("verb", "Identify").texts(IDENTIFY + "o:adminEmail")) {
       assertTrue("adminEmail " + adminEmail + " is not a plain e-mail address",
@@ -94,7 +93,6 @@ public class RepositoryDescriptionConformanceIT extends ConformanceTestBase {
    * repository uses in its identifiers, and its sample identifier follows the scheme.
    */
   @Test
-  @KnownDeviation("C-11")
   public void oaiIdentifierDescriptionMatchesTheIdentifiersInUse() throws Exception {
     OaiResponse identify = get("verb", "Identify");
     String description = IDENTIFY + "o:description/oid:oai-identifier/";
@@ -192,7 +190,6 @@ public class RepositoryDescriptionConformanceIT extends ConformanceTestBase {
 
   /** C-10: a resumed page without sets must not become a ListSets element without content. */
   @Test
-  @KnownDeviation("C-10")
   public void emptySetPageKeepsTheResponseValid() throws Exception {
     OaiResponse response = get("verb", "ListSets", "resumptionToken", SET_TOKEN_EMPTY_PAGE);
     assertNull(response.describe() + ": response must validate against OAI-PMH.xsd\n" + response.body(),

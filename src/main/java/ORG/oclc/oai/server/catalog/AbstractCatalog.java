@@ -13,6 +13,10 @@ package ORG.oclc.oai.server.catalog;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -66,7 +70,7 @@ public abstract class AbstractCatalog {
     private int millisecondsToLive = -1;
 
     /**
-     * Index into VALID_GRANULARITIES and FROM_GRANULARITIES
+     * Index into VALID_GRANULARITIES
      */
     private int supportedGranularityOffset = -1;
 
@@ -78,13 +82,10 @@ public abstract class AbstractCatalog {
         "YYYY-MM-DDThh:mm:ssZ"
     };
 
-    /**
-     * minimum valid 'from' granularities
-     */
-    private static final String[] FROM_GRANULARITIES = {
-        "0000-01-01",
-        "0000-01-01T00:00:00Z"
-    };
+    private static final Pattern DAY_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
+    private static final Pattern UTC_DATE_TIME_PATTERN =
+        Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z");
 
     /**
      * Default regex pattern for validating parameters (can be overridden using an AbstractCatalog.paramRegex property
@@ -133,155 +134,91 @@ public abstract class AbstractCatalog {
     /**
      * Convert the requested 'from' parameter to the finest granularity supported
      * by this repository.
-     * @exception BadArgumentException one or more of the arguments are bad.
+     * @exception BadArgumentException the value is no legal date of a supported granularity
      */
     public String toFinestFrom(String from)
     throws BadArgumentException {
-        LOGGER.debug("AbstractCatalog.toFinestFrom: from={}", from);
-        LOGGER.debug("                            target={}", VALID_GRANULARITIES[supportedGranularityOffset]);
-
-        if (from.length() > VALID_GRANULARITIES[supportedGranularityOffset].length()) {
-            throw new BadArgumentException();
-        }
-
-        if (from.length() != VALID_GRANULARITIES[supportedGranularityOffset].length()) {
-          StringBuilder sb = new StringBuilder(from);
-            if (sb.charAt(sb.length()-1) == 'Z')
-                sb.setLength(sb.length()-1);
-
-            sb.append(FROM_GRANULARITIES[supportedGranularityOffset].substring(sb.length()));
-            from = sb.toString();
-        }
-
-        if (!isValidGranularity(from)) {
-            throw new BadArgumentException();
-        }
-
-        return from;
+        return toFinest(from, "T00:00:00Z");
     }
 
     /**
-     * Convert the requested 'until' paramter to the finest granularity supported
+     * Convert the requested 'until' parameter to the finest granularity supported
      * by this repository
-     * @exception BadArgumentException one or more of the arguments are bad.
+     * @exception BadArgumentException the value is no legal date of a supported granularity
      */
     public String toFinestUntil(String until)
     throws BadArgumentException {
-        if (until.length() == VALID_GRANULARITIES[supportedGranularityOffset].length()) {
-            if (!isValidGranularity(until))
-                throw new BadArgumentException();
-            return until;
-        }
-        if (until.length() > VALID_GRANULARITIES[supportedGranularityOffset].length()) {
-            throw new BadArgumentException();
-        }
-
-        StringBuilder sb = new StringBuilder(until);
-        if (sb.charAt(sb.length()-1) == 'Z')
-            sb.setLength(sb.length()-1);
-
-        if (sb.length() < VALID_GRANULARITIES[0].length()) {
-            while (sb.length() < 4) {
-                sb.append("9");
-            }
-            switch (sb.length()) {
-            case 4: // YYYY
-                sb.append("-");
-            case 5: // YYYY-
-                sb.append("12");
-            case 7: // YYYY-MM
-                sb.append("-");
-            case 8: // YYYY-MM-
-                sb.append("31");
-                break;
-
-            case 6: // YYYY-M
-            case 9: // YYYY-MM-D
-                throw new BadArgumentException();
-
-            default:
-                break;
-            }
-        }
-
-        until = sb.toString();
-        if (until.length() == VALID_GRANULARITIES[supportedGranularityOffset].length()) {
-            if (!isValidGranularity(until))
-                throw new BadArgumentException();
-            return until;
-        }
-
-        if (sb.length() < VALID_GRANULARITIES[1].length()) {
-            switch (sb.length()) {
-            case 10: // YYYY-MM-DD
-                sb.append("T");
-            case 11: // YYYY-MM-DDT
-                sb.append("23");
-            case 13: // YYYY-MM-DDThh
-                sb.append(":");
-            case 14: // YYYY-MM-DDThh:
-                sb.append("59");
-            case 16: // YYYY-MM-DDThh:mm
-                sb.append(":");
-            case 17: // YYYY-MM-DDThh:mm:
-                sb.append("59");
-            case 19: // YYYY-MM-DDThh:mm:ss
-                sb.append("Z");
-                break;
-
-            case 18: // YYYY-MM-DDThh:mm:s
-                throw new BadArgumentException();
-
-            default:
-                break;
-            }
-        }
-
-        until = sb.toString();
-        if (!isValidGranularity(until))
-            throw new BadArgumentException();
-        return until;
+        return toFinest(until, "T23:59:59Z");
     }
 
     /**
-     * Does the specified date conform to the supported granularity of this repository?
-     * @param date a UTC date
-     * @return true if date conforms to the supported granularity of this repository,
-     * false otherwise.
+     * OAI-PMH 3.3 knows exactly two forms of a date, YYYY-MM-DD and YYYY-MM-DDThh:mm:ssZ.
+     * Anything else, including a truncated value or an impossible date such as 2023-02-30,
+     * has illegal syntax. A day is always accepted; a repository with seconds granularity
+     * expands it to the first or last second of that day.
      */
-    private boolean isValidGranularity(String date) {
-        if (date.length() > VALID_GRANULARITIES[supportedGranularityOffset].length())
-            return false;
+    private String toFinest(String date, String dayExpansion) throws BadArgumentException {
+        boolean secondsGranularity = supportedGranularityOffset == 1;
+        if (isValidDay(date)) {
+            return secondsGranularity ? date + dayExpansion : date;
+        }
+        if (secondsGranularity && isValidUtcDateTime(date)) {
+            return date;
+        }
+        throw new BadArgumentException();
+    }
 
-        if (date.length() < VALID_GRANULARITIES[0].length()
-                || !Character.isDigit(date.charAt(0)) // YYYY
-                || !Character.isDigit(date.charAt(1))
-                || !Character.isDigit(date.charAt(2))
-                || !Character.isDigit(date.charAt(3))
-                || date.charAt(4) != '-'
-                    || !Character.isDigit(date.charAt(5)) // MM
-                    || !Character.isDigit(date.charAt(6))
-                    || date.charAt(7) != '-'
-                        || !Character.isDigit(date.charAt(8)) // DD
-                        || !Character.isDigit(date.charAt(9))) {
+    /**
+     * Is the value an existing calendar day in the form YYYY-MM-DD?
+     */
+    public static boolean isValidDay(String date) {
+        if (date == null || !DAY_PATTERN.matcher(date).matches()) {
             return false;
         }
-
-        if (date.length() > VALID_GRANULARITIES[0].length()
-                && (date.charAt(10) != 'T'
-                || date.charAt(date.length()-1) != 'Z'
-                    || !Character.isDigit(date.charAt(11)) // hh
-                    || !Character.isDigit(date.charAt(12))
-                    || date.charAt(13) != ':'
-                        || !Character.isDigit(date.charAt(14)) // mm
-                        || !Character.isDigit(date.charAt(15))
-                        || date.charAt(16) != ':'
-                            || !Character.isDigit(date.charAt(17)) // ss
-                            || !Character.isDigit(date.charAt(18)))) {
+        try {
+            // ISO_LOCAL_DATE resolves strictly: 2023-02-30 is rejected, not moved to March
+            LocalDate.parse(date, DateTimeFormatter.ISO_LOCAL_DATE);
+            return true;
+        } catch (DateTimeParseException e) {
             return false;
         }
+    }
 
-        return true;
+    /**
+     * Is the value an existing point in time in the form YYYY-MM-DDThh:mm:ssZ?
+     */
+    public static boolean isValidUtcDateTime(String date) {
+        if (date == null || !UTC_DATE_TIME_PATTERN.matcher(date).matches()) {
+            return false;
+        }
+        try {
+            LocalDateTime.parse(date.substring(0, date.length() - 1), DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            return true;
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    /**
+     * The granularity configured as AbstractCatalog.granularity, in the spelling of the
+     * protocol. Identify announces this value and the date arguments are checked against it,
+     * so both always agree.
+     *
+     * @return YYYY-MM-DD (also if the property is missing) or YYYY-MM-DDThh:mm:ssZ
+     * @exception IllegalArgumentException the property holds another value
+     */
+    public static String resolveGranularity(Properties properties) {
+        String granularity = properties.getProperty("AbstractCatalog.granularity");
+        if (granularity == null || granularity.isBlank()) {
+            return VALID_GRANULARITIES[0];
+        }
+        for (String validGranularity : VALID_GRANULARITIES) {
+            if (validGranularity.equalsIgnoreCase(granularity.trim())) {
+                return validGranularity;
+            }
+        }
+        throw new IllegalArgumentException("AbstractCatalog.granularity must be " + VALID_GRANULARITIES[0]
+                + " or " + VALID_GRANULARITIES[1] + ", but is: " + granularity);
     }
 
     /**
@@ -368,18 +305,8 @@ public abstract class AbstractCatalog {
             if (secondsToLive != null) {
                 oaiCatalog.millisecondsToLive = Integer.parseInt(secondsToLive) * 1000;
             }
-            String granularity = properties.getProperty("AbstractCatalog.granularity");
-            for (int i = 0; granularity != null && i < VALID_GRANULARITIES.length; ++i) {
-                if (granularity.equalsIgnoreCase(VALID_GRANULARITIES[i])) {
-                    oaiCatalog.supportedGranularityOffset = i;
-                    break;
-                }
-            }
-            if (oaiCatalog.supportedGranularityOffset == -1) {
-                oaiCatalog.supportedGranularityOffset = 0;
-                LOGGER.info("AbstractCatalog.factory: Invalid or missing AbstractCatalog.granularity property. Setting value to default: " +
-                        VALID_GRANULARITIES[oaiCatalog.supportedGranularityOffset]);
-            }
+            String granularity = resolveGranularity(properties);
+            oaiCatalog.supportedGranularityOffset = VALID_GRANULARITIES[1].equals(granularity) ? 1 : 0;
         } catch (InvocationTargetException e) {
             LOGGER.error(e.getMessage(), e);
             throw e.getTargetException();

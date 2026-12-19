@@ -159,10 +159,14 @@ public class FizOAICatalog extends AbstractCatalog {
   public List getSchemaLocations(String oaiIdentifier)
       throws IdDoesNotExistException, OAIInternalServerError, NoMetadataFormatsException {
     Item nativeItem = null;
+    String localIdentifier = getRecordFactory().fromOAIIdentifier(oaiIdentifier);
+    if (localIdentifier == null) {
+      // not an identifier of this repository at all
+      throw new IdDoesNotExistException(oaiIdentifier);
+    }
     try {
-      String localIdentifier = getRecordFactory().fromOAIIdentifier(oaiIdentifier);
       nativeItem = backendService.getItem(localIdentifier);
-    } catch (Exception e) {
+    } catch (IOException e) {
       logger.error("Cannot read schema locations for identifier {}", oaiIdentifier, e);
       throw new OAIInternalServerError("Database Failure");
     }
@@ -212,9 +216,16 @@ public class FizOAICatalog extends AbstractCatalog {
       }
 
       for (Item item : result.getData()) {
-        String[] header = getRecordFactory().createHeader(item);
-        headers.add(header[0]);
-        identifiers.add(header[1]);
+        if (item != null) {
+          String[] header = getRecordFactory().createHeader(item);
+          headers.add(header[0]);
+          identifiers.add(header[1]);
+        }
+      }
+
+      if (headers.isEmpty()) {
+        // a list container without entries is not a valid response
+        throw new NoItemsMatchException();
       }
 
     } catch (IOException e) {
@@ -268,7 +279,7 @@ public class FizOAICatalog extends AbstractCatalog {
     ArrayList<String> headers = new ArrayList<>();
     ArrayList<String> identifiers = new ArrayList<>();
 
-    ResumptionToken restoken = new ResumptionToken(resumptionTokenParam);
+    ResumptionToken restoken = parseResumptionToken(resumptionTokenParam);
 
     SearchResult<Item> result = null;
     try {
@@ -281,9 +292,15 @@ public class FizOAICatalog extends AbstractCatalog {
 
       for (Item item : result.getData()) {
         logger.debug("FizOAICatalog item: {}", item);
-        String[] header = getRecordFactory().createHeader(item);
-        headers.add(header[0]);
-        identifiers.add(header[1]);
+        if (item != null) {
+          String[] header = getRecordFactory().createHeader(item);
+          headers.add(header[0]);
+          identifiers.add(header[1]);
+        }
+      }
+
+      if (headers.isEmpty()) {
+        throw new BadResumptionTokenException();
       }
 
     } catch (IOException e) {
@@ -381,6 +398,11 @@ public class FizOAICatalog extends AbstractCatalog {
         }
       }
 
+      if (records.isEmpty()) {
+        // a list container without entries is not a valid response
+        throw new NoItemsMatchException();
+      }
+
     } catch (IOException e) {
       logger.error(e.getMessage(), e);
       throw new OAIInternalServerError(e.getMessage());
@@ -425,7 +447,7 @@ public class FizOAICatalog extends AbstractCatalog {
     ArrayList<String> records = new ArrayList<>();
     SearchResult<Item> result = null;
 
-    ResumptionToken token = new ResumptionToken(resumptionTokenParam);
+    ResumptionToken token = parseResumptionToken(resumptionTokenParam);
 
     try {
       result = backendService.getItems(true, token.getSearchMark(), maxListSize, token.getSet(), token.getFrom(),
@@ -436,16 +458,23 @@ public class FizOAICatalog extends AbstractCatalog {
       }
 
       for (Item item : result.getData()) {
-        String record = constructRecord(item, token.getMetadataPrefix());
-        records.add(record);
+        if (item != null) {
+          String record = constructRecord(item, token.getMetadataPrefix());
+          records.add(record);
+        }
+      }
+
+      if (records.isEmpty()) {
+        throw new BadResumptionTokenException();
       }
 
     } catch (IOException e) {
       logger.error(e.getMessage(), e);
       throw new OAIInternalServerError(e.getMessage());
     } catch (CannotDisseminateFormatException e) {
-      logger.error("Cannot disseminate format for resumptionToken {}", resumptionTokenParam, e);
-      throw new OAIInternalServerError(e.getMessage());
+      // the token asks for a format that is not available (any more): the token is unusable
+      logger.info("Cannot disseminate format for resumptionToken {}", resumptionTokenParam, e);
+      throw new BadResumptionTokenException();
     }
 
 
@@ -459,6 +488,22 @@ public class FizOAICatalog extends AbstractCatalog {
     return listRecordsMap;
   }
 
+
+  /**
+   * Parse a resumption token of ListIdentifiers or ListRecords. The token is readable text a
+   * client can alter, so every field is checked, including the metadataPrefix against the
+   * formats of the repository.
+   *
+   * @exception BadResumptionTokenException the token cannot be used
+   */
+  private ResumptionToken parseResumptionToken(String resumptionTokenParam) throws BadResumptionTokenException {
+    ResumptionToken token = new ResumptionToken(resumptionTokenParam);
+    if (!getFormatRegistry().containsValue(token.getMetadataPrefix())) {
+      logger.info("The resumptionToken names the unknown metadataPrefix {}", token.getMetadataPrefix());
+      throw new BadResumptionTokenException();
+    }
+    return token;
+  }
 
   private String getSetXML(Set setItem) throws IllegalArgumentException {
     StringBuilder sb = new StringBuilder();
@@ -498,7 +543,12 @@ public class FizOAICatalog extends AbstractCatalog {
   @Override
   public Map listSets(String resumptionToken) throws BadResumptionTokenException, OAIInternalServerError {
       logger.info("listSets with resumptionToken {}", resumptionToken);
-      return toResultMap(fetchSets(resumptionToken));
+      ListSetsResult backendSetList = fetchSets(resumptionToken);
+      if (backendSetList.getSets().isEmpty()) {
+          // a token that leads to no further set cannot be used: <ListSets/> would be invalid
+          throw new BadResumptionTokenException();
+      }
+      return toResultMap(backendSetList);
   }
 
   private ListSetsResult fetchSets(String resumptionToken) throws OAIInternalServerError, BadResumptionTokenException {

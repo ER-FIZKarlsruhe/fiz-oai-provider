@@ -16,6 +16,7 @@
 
 package ORG.oclc.oai.server.verb;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -35,11 +36,7 @@ public class IdentifyTest {
   @Test
   public void constructReportsTheConfiguredRepositoryDetails() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
-    Properties properties = new Properties();
-    properties.setProperty("Identify.repositoryName", "Test Repository");
-    properties.setProperty("Identify.adminEmail", "mailto:admin@example.org");
-    properties.setProperty("Identify.earliestDatestamp", "2000-01-01");
-    properties.setProperty("Identify.deletedRecord", "no");
+    Properties properties = validProperties();
     properties.setProperty("AbstractCatalog.granularity", "YYYY-MM-DD");
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "Identify");
@@ -51,7 +48,7 @@ public class IdentifyTest {
     assertTrue(result.contains("<repositoryName>Test Repository</repositoryName>"));
     assertTrue(result.contains("<baseURL>http://example.org/oai</baseURL>"));
     assertTrue(result.contains("<protocolVersion>2.0</protocolVersion>"));
-    assertTrue(result.contains("<adminEmail>mailto:admin@example.org</adminEmail>"));
+    assertTrue(result.contains("<adminEmail>admin@example.org</adminEmail>"));
     assertTrue(result.contains("<earliestDatestamp>2000-01-01</earliestDatestamp>"));
     assertTrue(result.contains("<deletedRecord>no</deletedRecord>"));
     assertTrue(result.contains("<granularity>YYYY-MM-DD</granularity>"));
@@ -62,8 +59,8 @@ public class IdentifyTest {
   @Test
   public void constructEmitsOneAdminEmailElementPerCommaSeparatedAddress() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
-    Properties properties = new Properties();
-    properties.setProperty("Identify.adminEmail", "mailto:one@example.org, mailto:two@example.org");
+    Properties properties = validProperties();
+    properties.setProperty("Identify.adminEmail", "one@example.org, mailto:two@example.org");
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "Identify");
     HttpServletRequest request = VerbTestSupport.mockRequest(params);
@@ -71,8 +68,8 @@ public class IdentifyTest {
 
     String result = Identify.construct(VerbTestSupport.context(properties, catalog), request, response, null);
 
-    assertTrue(result.contains("<adminEmail>mailto:one@example.org</adminEmail>"));
-    assertTrue(result.contains("<adminEmail>mailto:two@example.org</adminEmail>"));
+    assertTrue(result.contains("<adminEmail>one@example.org</adminEmail>"));
+    assertTrue(result.contains("<adminEmail>two@example.org</adminEmail>"));
   }
 
   @Test
@@ -83,7 +80,7 @@ public class IdentifyTest {
     HttpServletRequest request = VerbTestSupport.mockRequest(params);
     HttpServletResponse response = mock(HttpServletResponse.class);
 
-    String result = Identify.construct(VerbTestSupport.context(new Properties(), catalog), request, response, null);
+    String result = Identify.construct(VerbTestSupport.context(validProperties(), catalog), request, response, null);
 
     assertTrue(result.contains("<granularity>YYYY-MM-DD</granularity>"));
   }
@@ -91,7 +88,7 @@ public class IdentifyTest {
   @Test
   public void constructUsesTheConfiguredBaseUrlInsteadOfTheRequestUrlWhenSet() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
-    Properties properties = new Properties();
+    Properties properties = validProperties();
     properties.setProperty("OAIHandler.baseURL", "https://oai.example.org/provider");
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "Identify");
@@ -112,5 +109,67 @@ public class IdentifyTest {
     String result = Identify.construct(VerbTestSupport.context(new Properties(), catalog), request, response, null);
 
     assertTrue(result.contains("<error code=\"badArgument\">"));
+  }
+
+  @Test
+  public void constructWritesABareRequestElementOnBadArgument() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    params.put("metadataPrefix", "oai_dc");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result = Identify.construct(VerbTestSupport.context(validProperties(), catalog), request, response, null);
+
+    assertTrue(result, result.contains("<request>http://example.org/oai</request><error code=\"badArgument\">"));
+  }
+
+  @Test
+  public void constructXmlEncodesTheRepositoryName() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    Properties properties = validProperties();
+    properties.setProperty("Identify.repositoryName", "Research & Data <Repository>");
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result = Identify.construct(VerbTestSupport.context(properties, catalog), request, response, null);
+
+    assertTrue(result,
+        result.contains("<repositoryName>Research &amp; Data &lt;Repository&gt;</repositoryName>"));
+  }
+
+  @Test
+  public void constructDescribesTheOaiIdentifiersOfTheRepository() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    Properties properties = validProperties();
+    properties.setProperty("Identify.repositoryIdentifier", "example.org");
+    properties.setProperty("Identify.sampleIdentifier", "oai:example.org:10.1234/5678");
+    // a copied sample must not replace the description of the identifiers in use
+    properties.setProperty("Identify.description",
+        "<oai-identifier xmlns=\"http://www.openarchives.org/OAI/2.0/oai-identifier\"><scheme>oai</scheme>"
+            + "<repositoryIdentifier>lcoa1.loc.gov</repositoryIdentifier><delimiter>:</delimiter>"
+            + "<sampleIdentifier>oai:lcoa1.loc.gov:loc.music/musdi.002</sampleIdentifier></oai-identifier>");
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result = Identify.construct(VerbTestSupport.context(properties, catalog), request, response, null);
+
+    assertTrue(result, result.contains("<repositoryIdentifier>example.org</repositoryIdentifier>"));
+    assertTrue(result, result.contains("<sampleIdentifier>oai:example.org:10.1234/5678</sampleIdentifier>"));
+    assertFalse(result, result.contains("lcoa1.loc.gov"));
+  }
+
+  static Properties validProperties() {
+    Properties properties = new Properties();
+    properties.setProperty("Identify.repositoryName", "Test Repository");
+    properties.setProperty("Identify.adminEmail", "mailto:admin@example.org");
+    properties.setProperty("Identify.earliestDatestamp", "2000-01-01");
+    properties.setProperty("Identify.deletedRecord", "no");
+    return properties;
   }
 }

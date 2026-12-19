@@ -30,8 +30,8 @@ public class ResumptionTokenTest {
   public void testDefaultConstruktor() throws Exception {
     try {
       ResumptionToken token = new ResumptionToken();
-      token.setFrom("2018-06-24T08:25:30z");
-      token.setUntil("2019-06-23T08:25:30z");
+      token.setFrom("2018-06-24T08:25:30Z");
+      token.setUntil("2019-06-23T08:25:30Z");
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(200);
       token.setTotal(50000000l);
@@ -91,8 +91,8 @@ public class ResumptionTokenTest {
     
     try {
       ResumptionToken token = new ResumptionToken();
-      token.setFrom("2018-06-24T08:25:30z");
-      token.setUntil("2019-06-23T08:25:30z");
+      token.setFrom("2018-06-24T08:25:30Z");
+      token.setUntil("2019-06-23T08:25:30Z");
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(-200);//Must not be negative!
       token.setTotal(50000000l);
@@ -107,8 +107,8 @@ public class ResumptionTokenTest {
     
     try {
       ResumptionToken token = new ResumptionToken();
-      token.setFrom("2018-06-24T08:25:30z");
-      token.setUntil("2019-06-23T08:25:30z");
+      token.setFrom("2018-06-24T08:25:30Z");
+      token.setUntil("2019-06-23T08:25:30Z");
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(200);
       token.setTotal(-50000000l);
@@ -126,7 +126,7 @@ public class ResumptionTokenTest {
     try {
       ResumptionToken token = new ResumptionToken();
       token.setFrom("Hallo");//invalid!
-      token.setUntil("2019-06-23T08:25:30z");
+      token.setUntil("2019-06-23T08:25:30Z");
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(200);
       token.setTotal(50000000l);
@@ -141,8 +141,8 @@ public class ResumptionTokenTest {
     
     try {
       ResumptionToken token = new ResumptionToken();
-      token.setFrom("2018-06-24T08:25:30z");
-      token.setUntil("2019-16-23T08:25:30z");//invalid!
+      token.setFrom("2018-06-24T08:25:30Z");
+      token.setUntil("2019-16-23T08:25:30Z");//invalid!
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(200);
       token.setTotal(50000000l);
@@ -157,8 +157,8 @@ public class ResumptionTokenTest {
     
     try {
       ResumptionToken token = new ResumptionToken();
-      token.setUntil("2018-06-24T08:25:30z");
-      token.setFrom("2019-11-23T08:25:30z");//from > until is invalid!
+      token.setUntil("2018-06-24T08:25:30Z");
+      token.setFrom("2019-11-23T08:25:30Z");//from > until is invalid!
       token.setSearchMark("jkhskajhdkasjd");
       token.setRows(200);
       token.setTotal(50000000l);
@@ -217,7 +217,7 @@ public class ResumptionTokenTest {
   @Test
   public void testTokenConstruktor() throws Exception {
     try {
-      final String token = "total=50000000@@searchMark=lkjasldjadaw@@rows=200@@set=ABC@@from=2018-06-24T08:25:30z@@until=2019-06-23T08:25:30z@@metadataPrefix=sd";
+      final String token = "total=50000000@@searchMark=lkjasldjadaw@@rows=200@@set=ABC@@from=2018-06-24T08:25:30Z@@until=2019-06-23T08:25:30Z@@metadataPrefix=sd";
       ResumptionToken tokenObj = new ResumptionToken(token);
       
       String tokenString = tokenObj.getToken();

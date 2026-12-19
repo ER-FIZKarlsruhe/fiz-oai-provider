@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 import org.junit.Test;
 
@@ -81,7 +82,7 @@ public class AbstractCatalogTest {
   }
 
   @Test
-  public void toFinestFromPadsPartialDateToDayGranularity() throws BadArgumentException {
+  public void toFinestFromKeepsADayAtDayGranularity() throws BadArgumentException {
     TestCatalog catalog = new TestCatalog();
     catalog.setSupportedGranularityOffset(0); // YYYY-MM-DD
 
@@ -96,12 +97,71 @@ public class AbstractCatalogTest {
     catalog.toFinestFrom("2020-01-01T00:00:00Z");
   }
 
-  @Test
-  public void toFinestUntilExpandsPartialYearToLastMomentOfDay() throws BadArgumentException {
+  @Test(expected = BadArgumentException.class)
+  public void toFinestUntilRejectsAPartialDate() throws BadArgumentException {
     TestCatalog catalog = new TestCatalog();
     catalog.setSupportedGranularityOffset(0); // YYYY-MM-DD
 
-    assertEquals("2020-12-31", catalog.toFinestUntil("2020"));
+    catalog.toFinestUntil("2020"); // only YYYY-MM-DD and YYYY-MM-DDThh:mm:ssZ are legal
+  }
+
+  @Test
+  public void toFinestFromExpandsADayToTheFirstSecondAtSecondsGranularity() throws BadArgumentException {
+    TestCatalog catalog = new TestCatalog();
+    catalog.setSupportedGranularityOffset(1); // YYYY-MM-DDThh:mm:ssZ
+
+    assertEquals("2020-01-01T00:00:00Z", catalog.toFinestFrom("2020-01-01"));
+    assertEquals("2020-01-01T10:20:30Z", catalog.toFinestFrom("2020-01-01T10:20:30Z"));
+  }
+
+  @Test
+  public void datesThatDoNotExistOrAreTruncatedAreRejected() {
+    TestCatalog catalog = new TestCatalog();
+    catalog.setSupportedGranularityOffset(1); // YYYY-MM-DDThh:mm:ssZ
+
+    String[] illegal = { "2023-13-45", "2023-02-30", "2023-02-30T25:61:61Z", "2020-01-01T24:00:00Z",
+        "2020-01-01T10", "2020-01-01T00:00:00", "2020-01-01T00:00:00.000Z", "2020-01-01T00:00:00+01:00",
+        "2020-01-01t00:00:00z", "2020-1-1", "20200101", "", " 2020-01-01" };
+    for (String date : illegal) {
+      try {
+        catalog.toFinestFrom(date);
+        org.junit.Assert.fail("from=" + date + " must be rejected");
+      } catch (BadArgumentException expected) {
+        // expected
+      }
+      try {
+        catalog.toFinestUntil(date);
+        org.junit.Assert.fail("until=" + date + " must be rejected");
+      } catch (BadArgumentException expected) {
+        // expected
+      }
+    }
+  }
+
+  @Test
+  public void leapDayIsOnlyAcceptedInALeapYear() throws BadArgumentException {
+    TestCatalog catalog = new TestCatalog();
+    catalog.setSupportedGranularityOffset(0); // YYYY-MM-DD
+
+    assertEquals("2024-02-29", catalog.toFinestFrom("2024-02-29"));
+    assertFalse(AbstractCatalog.isValidDay("2023-02-29"));
+  }
+
+  @Test
+  public void resolveGranularityReturnsTheProtocolSpellingAndRejectsOtherValues() {
+    Properties properties = new Properties();
+    assertEquals("YYYY-MM-DD", AbstractCatalog.resolveGranularity(properties));
+
+    properties.setProperty("AbstractCatalog.granularity", "yyyy-mm-ddThh:mm:ssZ");
+    assertEquals("YYYY-MM-DDThh:mm:ssZ", AbstractCatalog.resolveGranularity(properties));
+
+    properties.setProperty("AbstractCatalog.granularity", "YYYY-MM");
+    try {
+      AbstractCatalog.resolveGranularity(properties);
+      org.junit.Assert.fail("an unknown granularity must be rejected");
+    } catch (IllegalArgumentException expected) {
+      // expected
+    }
   }
 
   @Test

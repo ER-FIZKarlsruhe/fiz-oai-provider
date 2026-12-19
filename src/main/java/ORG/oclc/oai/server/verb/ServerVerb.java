@@ -174,6 +174,129 @@ public abstract class ServerVerb {
         return sb.toString();
     }
 
+    /** Builds the content of a response: the verb container, e.g. &lt;Identify&gt;...&lt;/Identify&gt;. */
+    @FunctionalInterface
+    protected interface ResponseContent {
+        String build() throws Exception;
+    }
+
+    /**
+     * The one way a verb builds its response: the content is built first, and only then is
+     * the &lt;request&gt; element written, because its form depends on the outcome. For
+     * badArgument it holds the base URL only, without attributes (OAI-PMH 3.2); in all other
+     * cases it echoes the arguments. The responseDate is taken before the content is built.
+     *
+     * @param properties the OAIHandler properties
+     * @param request the servlet request
+     * @param validParamNames the arguments to echo in the request element
+     * @param withExtraXmlns whether OAIHandler.extraXmlns is added to the root element
+     * @param content builds the verb container; throws the OAI exception to report instead
+     * @return the complete OAI-PMH response
+     * @exception OAIInternalServerError signals an http status code 500 problem
+     */
+    protected static String buildResponse(Properties properties,
+            HttpServletRequest request,
+            List validParamNames,
+            boolean withExtraXmlns,
+            ResponseContent content) throws OAIInternalServerError {
+        String baseURL = getXmlEncodedBaseURL(properties, request);
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
+        sb.append("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"");
+        sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
+        String extraXmlns = withExtraXmlns && properties != null
+                ? properties.getProperty("OAIHandler.extraXmlns") : null;
+        if (extraXmlns != null) {
+            sb.append(" ").append(extraXmlns);
+        }
+        sb.append(" xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/");
+        sb.append(" http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd\">");
+        sb.append("<responseDate>");
+        sb.append(createResponseDate(new Date()));
+        sb.append("</responseDate>");
+        try {
+            String verbContainer = content.build();
+            sb.append(getRequestElement(request, validParamNames, baseURL));
+            sb.append(verbContainer);
+        } catch (BadArgumentException e) {
+            LOGGER.debug(e.getMessage(), e);
+            sb.append("<request>").append(baseURL).append("</request>");
+            sb.append(e.getMessage());
+        } catch (BadResumptionTokenException | CannotDisseminateFormatException | IdDoesNotExistException
+                | NoItemsMatchException | NoMetadataFormatsException | NoSetHierarchyException e) {
+            LOGGER.debug(e.getMessage(), e);
+            sb.append(getRequestElement(request, validParamNames, baseURL));
+            sb.append(e.getMessage());
+        } catch (OAIInternalServerError | RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new OaiRuntimeException(e);
+        }
+        sb.append("</OAI-PMH>");
+        return sb.toString();
+    }
+
+    /**
+     * The from and until arguments of a list request, expanded to the granularity of the
+     * repository. A missing argument becomes the earliest or latest possible date.
+     *
+     * @return from at index 0, until at index 1
+     * @exception BadArgumentException a value is no legal date, the granularities differ,
+     * or from is later than until
+     */
+    protected static String[] getDateRange(HttpServletRequest request, AbstractCatalog catalog)
+            throws BadArgumentException {
+        String from = emptyToNull(request.getParameter("from"));
+        String until = emptyToNull(request.getParameter("until"));
+        if (from != null && until != null && from.length() != until.length()) {
+            throw new BadArgumentException();
+        }
+        from = catalog.toFinestFrom(from == null ? "0001-01-01" : from);
+        until = catalog.toFinestUntil(until == null ? "9999-12-31" : until);
+        if (from.compareTo(until) > 0) {
+            throw new BadArgumentException();
+        }
+        return new String[] { from, until };
+    }
+
+    protected static String emptyToNull(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    /**
+     * Append the resumptionToken element of a list response.
+     *
+     * @param sb the response under construction
+     * @param resumptionMap the token and its attributes, or null if the list is complete
+     * @param oldResumptionToken the token of the request, or null for an initial request
+     */
+    protected static void appendResumptionToken(StringBuilder sb, Map resumptionMap, String oldResumptionToken) {
+        if (resumptionMap != null) {
+            String expirationDate = (String) resumptionMap.get("expirationDate");
+            String completeListSize = (String) resumptionMap.get("completeListSize");
+            String cursor = (String) resumptionMap.get("cursor");
+            String resumptionToken = (String) resumptionMap.get("resumptionToken");
+            sb.append("<resumptionToken");
+            if (expirationDate != null) {
+                sb.append(" expirationDate=\"").append(expirationDate).append("\"");
+            }
+            if (completeListSize != null) {
+                sb.append(" completeListSize=\"").append(completeListSize).append("\"");
+            }
+            if (cursor != null) {
+                sb.append(" cursor=\"").append(cursor).append("\"");
+            }
+            sb.append(">");
+            if (resumptionToken != null) {
+                sb.append(OAIUtil.xmlEncode(resumptionToken));
+            }
+            sb.append("</resumptionToken>");
+        } else if (oldResumptionToken != null) {
+            // the response that completes the list carries an empty token (OAI-PMH 3.5)
+            sb.append("<resumptionToken />");
+        }
+    }
+
     protected static boolean hasBadArguments(HttpServletRequest request,
             Iterator requiredParamNames,
             List validParamNames,

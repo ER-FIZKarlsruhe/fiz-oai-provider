@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+OAI-PMH 2.0 conformance fixes inside the provider (phase 1 of the conformance report, findings C-01, C-02, C-05 to C-08, C-10, C-11, C-14).
+
+### Upgrade notes
+
+* The Identify configuration is checked at startup. The provider does not start if `Identify.repositoryName`, `Identify.adminEmail`, `Identify.earliestDatestamp` or `Identify.deletedRecord` is missing or illegal, or if `AbstractCatalog.granularity` is neither `YYYY-MM-DD` nor `YYYY-MM-DDThh:mm:ssZ`. The log names every problem.
+* `Identify.adminEmail` holds e-mail addresses. A leading `mailto:` is dropped with a warning; remove it from the configuration.
+* `Identify.repositoryIdentifier` and `FizRecordFactory.repositoryIdentifier` are one setting now. One of them is enough; if both are set, they must be equal. Prefer `Identify.repositoryIdentifier`.
+* Remove `Identify.description` if it was copied from the bundled `oaicat.properties`: it held the sample of a foreign repository (`lcoa1.loc.gov`). An `oai-identifier` description in this property is now ignored; the provider generates it from `Identify.repositoryIdentifier` and `Identify.sampleIdentifier`.
+* `OAIHandler.serviceUnavailable` only takes effect with the value `true`. Before, any value, including `false`, switched the provider off.
+* `AbstractCatalog.harvestable=false` and `OAIHandler.serviceUnavailable=true` are now answered with HTTP 503 and a `Retry-After` header (`OAIHandler.retryAfterSeconds`, default 600) instead of `badArgument` and a 503 without the header.
+
+### Fixed
+
+* The `request` element of a `badArgument` response holds the base URL only, without attributes.
+* Arguments are checked before the backend is queried. An illegal or repeated argument is answered with `badArgument` even if the query would return nothing.
+* The non-standard `renderHtml` parameter is no longer treated as an OAI-PMH argument and no longer appears in the `request` element.
+* `from` and `until` must be real dates in the form `YYYY-MM-DD` or `YYYY-MM-DDThh:mm:ssZ`. Values such as `2023-13-45`, `2023-02-30T25:61:61Z` or `2020-01-01T10` are answered with `badArgument`.
+* Identifiers must start with `oai:<repositoryIdentifier>:`. An identifier with another scheme or namespace is answered with `idDoesNotExist` instead of resolving to a record of this repository, and a local identifier may contain colons.
+* `ListMetadataFormats` with an identifier that is not one of this repository is answered with `idDoesNotExist` instead of HTTP 500.
+* A resumption token without a `metadataPrefix`, with an unknown one or with an illegal date is answered with `badResumptionToken` instead of HTTP 500.
+* Responses no longer contain empty list containers: an item without formats gives `noMetadataFormats`, a resumed `ListSets` page without sets gives `badResumptionToken`, and `ListMetadataFormats` answers with HTTP 503 while the formats could not be read from the backend yet.
+* A record whose metadata cannot be loaded from the backend fails the request instead of being delivered with an empty `metadata` element.
+* `repositoryName` and the other configured values of the Identify response are XML-encoded, `granularity` is the value the date arguments are checked against, and `earliestDatestamp` is shown in that granularity.
+
 ### Security
 
 * Values from the backend that are written into OAI-PMH responses are now XML-encoded: the datestamp and the setSpecs of a record header, and metadataPrefix, schema and metadataNamespace in `ListMetadataFormats`. A value containing `&` or `<` no longer makes the response malformed.

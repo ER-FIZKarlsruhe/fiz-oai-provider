@@ -11,7 +11,6 @@
 package ORG.oclc.oai.server.verb;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Properties;
 
@@ -24,7 +23,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
-import de.fiz_karlsruhe.FormatRegistry;
 
 /**
  * This class represents a GetRecord response on either the server or the
@@ -43,7 +41,6 @@ public class GetRecord extends ServerVerb {
     validParamNames.add("verb");
     validParamNames.add("identifier");
     validParamNames.add("metadataPrefix");
-    validParamNames.add("renderHtml");
   }
 
   private static ArrayList requiredParamNames = new ArrayList();
@@ -65,59 +62,25 @@ public class GetRecord extends ServerVerb {
       Transformer serverTransformer) throws OAIInternalServerError, TransformerException {
     Properties properties = (Properties) context.get("OAIHandler.properties");
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
-    String baseURL = getXmlEncodedBaseURL(properties, request);
-    StringBuilder sb = new StringBuilder();
     String identifier = request.getParameter("identifier");
     String metadataPrefix = request.getParameter("metadataPrefix");
 
     LOGGER.info("GetRecord.constructGetRecord: identifier={}", identifier);
     LOGGER.info("GetRecord.constructGetRecord: metadataPrefix={}", metadataPrefix);
 
-    sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
-    sb.append("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"");
-    sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
-    String extraXmlns = properties.getProperty("OAIHandler.extraXmlns");
-    if (extraXmlns != null)
-      sb.append(" ").append(extraXmlns);
-    sb.append(" xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/");
-    sb.append(" http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd\">");
-    sb.append("<responseDate>");
-    sb.append(createResponseDate(new Date()));
-    sb.append("</responseDate>");
-    FormatRegistry formatRegistry = abstractCatalog.getFormatRegistry();
-    try {
-      if (metadataPrefix == null || metadataPrefix.length() == 0 || identifier == null || identifier.length() == 0
-          || hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
+    String result = buildResponse(properties, request, validParamNames, true, () -> {
+      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
         throw new BadArgumentException();
-      } else if (!formatRegistry.containsValue(metadataPrefix)) {
-        throw new CannotDisseminateFormatException(metadataPrefix);
-      } else {
-        String record = abstractCatalog.getRecord(identifier, metadataPrefix);
-        if (record != null) {
-          sb.append(getRequestElement(request, validParamNames, baseURL));
-          sb.append("<GetRecord>");
-          sb.append(record);
-          sb.append("</GetRecord>");
-        } else {
-          throw new IdDoesNotExistException(identifier);
-        }
       }
-    } catch (BadArgumentException e) {
-      LOGGER.debug(e.getMessage(), e);
-      sb.append("<request verb=\"GetRecord\">");
-      sb.append(baseURL);
-      sb.append("</request>");
-      sb.append(e.getMessage());
-    } catch (CannotDisseminateFormatException e) {
-      LOGGER.debug(e.getMessage(), e);
-      sb.append(getRequestElement(request, validParamNames, baseURL));
-      sb.append(e.getMessage());
-    } catch (IdDoesNotExistException e) {
-      LOGGER.debug(e.getMessage(), e);
-      sb.append(getRequestElement(request, validParamNames, baseURL));
-      sb.append(e.getMessage());
-    }
-    sb.append("</OAI-PMH>");
-    return render(response, "text/xml; charset=UTF-8", sb.toString(), serverTransformer);
+      if (!abstractCatalog.getFormatRegistry().containsValue(metadataPrefix)) {
+        throw new CannotDisseminateFormatException(metadataPrefix);
+      }
+      String record = abstractCatalog.getRecord(identifier, metadataPrefix);
+      if (record == null) {
+        throw new IdDoesNotExistException(identifier);
+      }
+      return "<GetRecord>" + record + "</GetRecord>";
+    });
+    return render(response, "text/xml; charset=UTF-8", result, serverTransformer);
   }
 }

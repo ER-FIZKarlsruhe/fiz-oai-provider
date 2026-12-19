@@ -229,6 +229,23 @@ public class FizOAICatalogTest {
     catalog.getSchemaLocations(OAI_IDENTIFIER);
   }
 
+  @Test(expected = IdDoesNotExistException.class)
+  public void getSchemaLocationsThrowsIdDoesNotExistForAnIdentifierOfAnotherRepository() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+
+    catalog.getSchemaLocations("abc");
+  }
+
+  @Test(expected = ORG.oclc.oai.server.verb.NoMetadataFormatsException.class)
+  public void getSchemaLocationsThrowsNoMetadataFormatsForAnItemWithoutFormats() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    Item item = item(LOCAL_IDENTIFIER, "2020-01-01", false, null, null);
+    item.setFormats(null);
+    when(backendService.getItem(LOCAL_IDENTIFIER)).thenReturn(item);
+
+    catalog.getSchemaLocations(OAI_IDENTIFIER);
+  }
+
   @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
   public void getSchemaLocationsWrapsABackendExceptionAsInternalServerError() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
@@ -317,6 +334,28 @@ public class FizOAICatalogTest {
     when(backendService.getItems(false, "mark-1", 100, null, "0001-01-01", "9999-12-31", "oai_dc")).thenReturn(null);
 
     catalog.listIdentifiers(resumptionToken("mark-1"));
+  }
+
+  @Test
+  public void resumptionTokenWithAnUnknownOrMissingMetadataPrefixIsBad() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    String[] tokens = { "rows=100@@searchMark=mark-1@@total=250@@metadataPrefix=no_such_format",
+        "rows=100@@searchMark=mark-1@@total=250" };
+    for (String token : tokens) {
+      try {
+        catalog.listIdentifiers(token);
+        Assert.fail("listIdentifiers must reject " + token);
+      } catch (BadResumptionTokenException expected) {
+        // expected
+      }
+      try {
+        catalog.listRecords(token);
+        Assert.fail("listRecords must reject " + token);
+      } catch (BadResumptionTokenException expected) {
+        // expected
+      }
+    }
+    org.mockito.Mockito.verifyNoInteractions(backendService);
   }
 
   // --- listRecords(from, until, set, metadataPrefix) --------------------------------
@@ -453,18 +492,16 @@ public class FizOAICatalogTest {
     catalog.listSets();
   }
 
-  @Test
-  public void listSetsWithAResumptionTokenDoesNotThrowNoSetHierarchyOnAnEmptyPage() throws Exception {
+  @Test(expected = BadResumptionTokenException.class)
+  public void listSetsWithAResumptionTokenReportsAnEmptyPageAsBadResumptionToken() throws Exception {
     // An empty page returned while paging through an existing resumptionToken is not the same
     // thing as "this repository has no sets at all" - only the initial, unfiltered listSets()
-    // call is a reliable signal for noSetHierarchy.
+    // call is a reliable signal for noSetHierarchy. A ListSets element without a set would be
+    // invalid, so the token that leads nowhere is reported as unusable.
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.searchSets("tok")).thenReturn(new ListSetsResult(Collections.emptyList(), null, 0, 0));
 
-    Map result = catalog.listSets("tok");
-
-    Iterator sets = (Iterator) result.get("sets");
-    assertFalse(sets.hasNext());
+    catalog.listSets("tok");
   }
 
   // --- close ---------------------------------------------------------------------------

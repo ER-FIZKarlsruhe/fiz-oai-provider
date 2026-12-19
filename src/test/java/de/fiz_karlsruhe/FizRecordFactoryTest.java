@@ -72,6 +72,20 @@ public class FizRecordFactoryTest {
   @Test
   public void fromOAIIdentifierReturnsNullForMalformedIdentifier() {
     assertNull(factory.fromOAIIdentifier("not-a-valid-oai-identifier"));
+    assertNull(factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:"));
+    assertNull(factory.fromOAIIdentifier(null));
+  }
+
+  @Test
+  public void fromOAIIdentifierReturnsNullForAnotherSchemeOrNamespace() {
+    assertNull(factory.fromOAIIdentifier("foo:bar:10.0133/10000386"));
+    assertNull(factory.fromOAIIdentifier("oai:example.org:10.0133/10000386"));
+    assertNull(factory.fromOAIIdentifier("OAI:fiz-karlsruhe.de:10.0133/10000386"));
+  }
+
+  @Test
+  public void fromOAIIdentifierKeepsColonsOfTheLocalIdentifier() {
+    assertEquals("urn:nbn:de:0001-1", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:urn:nbn:de:0001-1"));
   }
 
   @Test

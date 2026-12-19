@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
-import java.util.StringTokenizer;
 import java.util.Timer;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -31,6 +30,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.RecordFactory;
+import ORG.oclc.oai.server.verb.IdentifyProperties;
 import de.fiz_karlsruhe.model.Format;
 import de.fiz_karlsruhe.model.Item;
 import de.fiz_karlsruhe.model.Transformation;
@@ -68,10 +68,10 @@ public class FizRecordFactory extends RecordFactory {
     List<Transformation> transformations = initTransformations(properties);
     this.formatRegistry = new FormatRegistry(formats, transformations);
     
-    repositoryIdentifier = properties.getProperty("FizRecordFactory.repositoryIdentifier");
-    
+    repositoryIdentifier = IdentifyProperties.resolveRepositoryIdentifier(properties);
+
     if (repositoryIdentifier == null) {
-      logger.warn("FizRecordFactory.repositoryIdentifier is missing from the properties file");
+      logger.warn("{} is missing from the properties file", IdentifyProperties.REPOSITORY_IDENTIFIER);
     }
 
     String refreshFormatSeconds = properties.getProperty("FizRecordFactory.refreshFormatSeconds");
@@ -127,22 +127,23 @@ public class FizRecordFactory extends RecordFactory {
    * Utility method to parse the 'local identifier' from the OAI identifier
    *
    * @param identifier OAI identifier (e.g. oai:oaicat.oclc.org:ID/12345)
-   * @return local identifier (e.g. ID/12345).
+   * @return local identifier (e.g. ID/12345), or null if the identifier is not one of this
+   *         repository
    */
   public String fromOAIIdentifier(String identifier) {
     if (StringUtils.isEmpty(repositoryIdentifier)) {
       return identifier;
     }
 
-    try {
-      StringTokenizer tokenizer = new StringTokenizer(identifier, ":");
-      tokenizer.nextToken();
-      tokenizer.nextToken();
-      return tokenizer.nextToken();
-    } catch (Exception e) {
-      logger.error("Cannot parse identifier {}", identifier, e);
+    // oai-identifier guideline 2.3: identifiers are equal only as identical strings, so the
+    // scheme and the namespace-identifier have to be exactly the ones of this repository.
+    // The local identifier is everything behind them and may contain colons itself.
+    String prefix = "oai:" + repositoryIdentifier + ":";
+    if (identifier == null || !identifier.startsWith(prefix) || identifier.length() == prefix.length()) {
+      logger.debug("{} is no identifier of this repository", identifier);
       return null;
     }
+    return identifier.substring(prefix.length());
   }
 
   /**

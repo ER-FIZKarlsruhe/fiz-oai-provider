@@ -24,6 +24,7 @@ import java.time.format.DateTimeParseException;
 import  org.apache.logging.log4j.LogManager;
 import  org.apache.logging.log4j.Logger;
 
+import ORG.oclc.oai.server.catalog.AbstractCatalog;
 import ORG.oclc.oai.server.verb.BadResumptionTokenException;
 
 public class ResumptionToken {
@@ -186,8 +187,13 @@ public class ResumptionToken {
   }
 
   public void validate() throws BadResumptionTokenException {
-    if (searchMark == null || rows == null || total == null) {
+    if (searchMark == null || searchMark.isBlank() || rows == null || total == null) {
       logger.error("token searchMark, rows and total must not be null");
+      throw new BadResumptionTokenException();
+    }
+
+    if (metadataPrefix == null || metadataPrefix.isBlank()) {
+      logger.error("token metadataPrefix must not be empty");
       throw new BadResumptionTokenException();
     }
 
@@ -222,18 +228,18 @@ public class ResumptionToken {
   }
 
   /**
-   * AbstractCatalog.granularity can be configured as either a full timestamp (parseable
-   * directly by Instant.parse) or a plain date (AbstractCatalog.granularity=YYYY-MM-DD,
-   * the documented default), in which case from/until arrive here as bare "YYYY-MM-DD"
-   * strings that Instant.parse rejects. Fall back to LocalDate so date-granularity
-   * repositories can still create/parse resumption tokens.
+   * from and until are stored in the granularity of the repository, so they are either
+   * YYYY-MM-DDThh:mm:ssZ or YYYY-MM-DD (AbstractCatalog.granularity). Any other form is not
+   * a value the provider has written into a token.
    */
   private static Instant parseAsInstant(String value) throws DateTimeParseException {
-    try {
+    if (AbstractCatalog.isValidUtcDateTime(value)) {
       return Instant.parse(value);
-    } catch (DateTimeParseException e) {
+    }
+    if (AbstractCatalog.isValidDay(value)) {
       return LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant();
     }
+    throw new DateTimeParseException("Neither YYYY-MM-DD nor YYYY-MM-DDThh:mm:ssZ", value, 0);
   }
 
   @Override

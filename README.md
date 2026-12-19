@@ -63,56 +63,85 @@ Below are detailed descriptions of configuration settings available via `oaicat.
   AbstractCatalog.secondsToLive=3600
   ```
 - `AbstractCatalog.granularity`
-  - Timestamp granularity for date/time information in OAI responses. Choose one format:
+  - Granularity of the datestamps, announced in the Identify response: `YYYY-MM-DD` or
+    `YYYY-MM-DDThh:mm:ssZ`. The provider does not start with any other value. Use
+    `YYYY-MM-DDThh:mm:ssZ`: the backend stores datestamps with seconds.
   ```properties
-  AbstractCatalog.granularity=YYYY-MM-DD
-  #AbstractCatalog.granularity=YYYY-MM-DDThh:mm:ssZ
+  AbstractCatalog.granularity=YYYY-MM-DDThh:mm:ssZ
+  ```
+- `AbstractCatalog.harvestable`
+  - Set to `false` to switch off ListIdentifiers and ListRecords, e.g. while the backend is
+    re-indexed. Both verbs then answer with HTTP 503 and a `Retry-After` header; the other
+    verbs keep working.
+  ```properties
+  AbstractCatalog.harvestable=false
+  ```
+- `OAIHandler.serviceUnavailable`
+  - Set to `true` to take the whole provider down for maintenance. Every request is answered
+    with HTTP 503 and a `Retry-After` header. Any other value leaves the provider running.
+  ```properties
+  OAIHandler.serviceUnavailable=true
+  ```
+- `OAIHandler.retryAfterSeconds`
+  - The period announced in the `Retry-After` header of a 503 answer. Default: 600.
+  ```properties
+  OAIHandler.retryAfterSeconds=600
   ```
 - `FizOAICatalog.maxListSize`
   - Maximum number of records returned per request.
   ```properties
   FizOAICatalog.maxListSize=100
   ```
-- `FizRecordFactory.repositoryIdentifier`
-  - Identifier for your OAI-PMH repository.
-  ```properties
-  FizRecordFactory.repositoryIdentifier=fiz-karlsruhe.de
-  ```
 - `FizRecordFactory.defaultMetadataPrefix`
   - Default metadata prefix for records.
   ```properties
   FizRecordFactory.defaultMetadataPrefix=radar
   ```
+The `Identify.*` properties and `AbstractCatalog.granularity` make up the Identify response.
+They are checked at startup, and the provider does not start if a required value is missing
+or illegal; the log names every problem.
+
 - `Identify.repositoryName`
-  - Human-readable repository name.
+  - Required. Human-readable repository name.
   ```properties
   Identify.repositoryName=Radar OAI Repository
   ```
 - `Identify.adminEmail`
-  - Administrative contact email.
+  - Required. One or more administrative e-mail addresses, separated by commas. These are
+    plain addresses; a leading `mailto:` is dropped with a warning.
   ```properties
-  Identify.adminEmail=mailto:noreply@your-domain.de
+  Identify.adminEmail=noreply@your-domain.de
   ```
 - `Identify.earliestDatestamp`
-  - Earliest timestamp available in the repository.
+  - Required. A date no later than the earliest datestamp in the repository, as `YYYY-MM-DD`
+    or `YYYY-MM-DDThh:mm:ssZ`. The response shows it in the configured granularity.
   ```properties
   Identify.earliestDatestamp=2000-01-01T00:00:00Z
   ```
 - `Identify.deletedRecord`
-  - Policy for deleted records handling (`no`, `transient`, or `persistent`).
+  - Required. How the repository keeps track of deleted records: `no`, `transient` or
+    `persistent`. It has to match the `deletedRecord` setting of the backend.
   ```properties
-  Identify.deletedRecord=no
+  Identify.deletedRecord=persistent
   ```
 - `Identify.repositoryIdentifier`
-  - Unique identifier for your repository.
+  - The namespace of the record identifiers, a domain name. Records are identified as
+    `oai:<repositoryIdentifier>:<local identifier>`, and only identifiers with exactly this
+    prefix are accepted. `FizRecordFactory.repositoryIdentifier` is the former name of the
+    same setting and is still read; if both are set, they must be equal.
   ```properties
   Identify.repositoryIdentifier=fiz-karlsruhe.de
   ```
 - `Identify.sampleIdentifier`
-  - Sample identifier demonstrating the repository’s format.
+  - A sample identifier of this repository. Together with `Identify.repositoryIdentifier` it
+    produces the `oai-identifier` description of the Identify response.
   ```properties
   Identify.sampleIdentifier=oai:fiz-karlsruhe.de:10.0133/10000386
   ```
+- `Identify.description`
+  - Optional content of one more `description` container: a single XML element in its own
+    namespace, e.g. `friends`. Do not put an `oai-identifier` element here; the provider
+    generates it from the two properties above.
 
 For further information or customization, refer to [OAICat documentation](https://www.oclc.org/research/areas/data-science/oaicat.html) or contact the repository admin.
   

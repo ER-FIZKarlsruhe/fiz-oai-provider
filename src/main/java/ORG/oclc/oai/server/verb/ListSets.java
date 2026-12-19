@@ -10,10 +10,7 @@
  */
 package ORG.oclc.oai.server.verb;
 
-import ORG.oclc.oai.util.OAIUtil;
-
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -36,7 +33,6 @@ public class ListSets extends ServerVerb {
     static {
 	validParamNames.add("verb");
 	validParamNames.add("resumptionToken");
-	validParamNames.add("renderHtml");
     }
     private static ArrayList requiredParamNames = new ArrayList();
     static {
@@ -52,84 +48,36 @@ public class ListSets extends ServerVerb {
      */
     public static String construct(HashMap context, HttpServletRequest request,
                                    HttpServletResponse response, Transformer serverTransformer)
-	throws OAIInternalServerError, TransformerException {
-        Properties properties =
-	    (Properties)context.get("OAIHandler.properties");
-	AbstractCatalog abstractCatalog =
-	    (AbstractCatalog)context.get("OAIHandler.catalog");
-	String baseURL = getXmlEncodedBaseURL(properties, request);
-        StringBuilder sb = new StringBuilder();
-	String oldResumptionToken = request.getParameter("resumptionToken");
-        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
-        sb.append("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"");
-        sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
-        sb.append(" xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/");
-        sb.append(" http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd\">");
-        sb.append("<responseDate>");
-	sb.append(createResponseDate(new Date()));
-	sb.append("</responseDate>");
-	sb.append(getRequestElement(request, validParamNames, baseURL));
-	Map listSetsMap = null;
-	if (hasBadArguments(request, requiredParamNames.iterator(),
-			    validParamNames, abstractCatalog)) {
-	    sb.append(new BadArgumentException().getMessage());
-	} else {
-	    try {
-		if (oldResumptionToken == null) {
-		    listSetsMap = abstractCatalog.listSets();
-		} else {
-		    listSetsMap = abstractCatalog.listSets(oldResumptionToken);
-		}
-		sb.append("<ListSets>");
-		Iterator sets = (Iterator)listSetsMap.get("sets");
-		while (sets.hasNext()) {
-		    sb.append((String)sets.next());
-		}
+        throws OAIInternalServerError, TransformerException {
+        Properties properties = (Properties) context.get("OAIHandler.properties");
+        AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
+        String oldResumptionToken = request.getParameter("resumptionToken");
 
-        String newResumptionToken = (String) listSetsMap.get("resumptionToken");
-		Map newResumptionMap = (Map)listSetsMap.get("resumptionMap");
-		if (newResumptionMap != null) {
+        String result = buildResponse(properties, request, validParamNames, false, () -> {
+            if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
+                throw new BadArgumentException();
+            }
+            Map listSetsMap = oldResumptionToken == null
+                    ? abstractCatalog.listSets()
+                    : abstractCatalog.listSets(oldResumptionToken);
 
-		    String expirationDate = (String)newResumptionMap.get("expirationDate");
-		    String completeListSize = (String)newResumptionMap.get("completeListSize");
-		    String cursor = (String)newResumptionMap.get("cursor");
-		    sb.append("<resumptionToken");
-		    if (expirationDate != null) {
-			sb.append(" expirationDate=\"");
-			sb.append(expirationDate);
-			sb.append("\"");
-		    }
-		    if (completeListSize != null) {
-			sb.append(" completeListSize=\"");
-			sb.append(completeListSize);
-			sb.append("\"");
-		    }
-		    if (cursor != null) {
-			sb.append(" cursor=\"");
-			sb.append(cursor);
-			sb.append("\"");
-		    }
-		    sb.append(">");
-		    sb.append("</resumptionToken>");
-        } else if (newResumptionToken != null) {
-            sb.append("<resumptionToken>");
-            sb.append(OAIUtil.xmlEncode(newResumptionToken));
-            sb.append("</resumptionToken>");
-        }
+            StringBuilder sb = new StringBuilder();
+            sb.append("<ListSets>");
+            Iterator sets = (Iterator) listSetsMap.get("sets");
+            while (sets.hasNext()) {
+                sb.append((String) sets.next());
+            }
 
-        else if (oldResumptionToken != null) {
-		    sb.append("<resumptionToken />");
-		}
-		sb.append("</ListSets>");
-	    } catch (NoSetHierarchyException e) {
-		LOGGER.debug(e.getMessage(), e);
-		sb.append(e.getMessage());
-	    } catch (BadResumptionTokenException e) {
-		LOGGER.debug(e.getMessage(), e);
-		sb.append(e.getMessage());
-	    }
-	}
-        sb.append("</OAI-PMH>");
-	return render(response, "text/xml; charset=UTF-8", sb.toString(), serverTransformer);
+            Map newResumptionMap = (Map) listSetsMap.get("resumptionMap");
+            String newResumptionToken = (String) listSetsMap.get("resumptionToken");
+            if (newResumptionMap == null && newResumptionToken != null) {
+                newResumptionMap = new HashMap();
+                newResumptionMap.put("resumptionToken", newResumptionToken);
+            }
+            appendResumptionToken(sb, newResumptionMap, oldResumptionToken);
+            sb.append("</ListSets>");
+            return sb.toString();
+        });
+        return render(response, "text/xml; charset=UTF-8", result, serverTransformer);
     }
 }

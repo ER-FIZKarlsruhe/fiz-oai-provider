@@ -26,11 +26,13 @@ import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
@@ -42,6 +44,7 @@ import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Templates;
@@ -55,7 +58,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
+import ORG.oclc.oai.server.verb.IdentifyProperties;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
+import ORG.oclc.oai.server.verb.OAIServiceUnavailableException;
 import ORG.oclc.oai.server.verb.ServerVerb;
 import de.fiz_karlsruhe.FizRecordFactory;
 import de.fiz_karlsruhe.OaiRuntimeException;
@@ -77,6 +82,11 @@ public class OAIHandler extends HttpServlet {
     private static final String CONFIG_FILENAME = "oaicat.properties";
 
     private static final String VERSION = "1.5.62";
+
+    /** Non-standard request parameter that selects the HTML view of a response. */
+    static final String RENDER_HTML_PARAMETER = "renderHtml";
+
+    private static final int DEFAULT_RETRY_AFTER_SECONDS = 600;
 
     private final Properties properties = new Properties();
 
@@ -264,7 +274,9 @@ public class OAIHandler extends HttpServlet {
         attributes.put("OAIHandler.missingVerbClass", missingVerbClass);
 
         // Only add version and catalog if service is available
-        if (!"true".equals(properties.getProperty("OAIHandler.serviceUnavailable"))) {
+        if (!isServiceUnavailable(properties)) {
+            // refuse to start with an Identify configuration that gives an invalid response
+            attributes.put("OAIHandler.identify", IdentifyProperties.from(properties));
             attributes.put("OAIHandler.version", VERSION);
             AbstractCatalog abstractCatalog = AbstractCatalog.factory(properties, getServletContext());
             attributes.put("OAIHandler.catalog", abstractCatalog);
@@ -404,13 +416,15 @@ public class OAIHandler extends HttpServlet {
         }
 
         if (serviceUnavailable) {
-            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
-                    "Sorry. This server is down for maintenance");
+            sendServiceUnavailable(response, requestProperties, "Sorry. This server is down for maintenance");
         } else {
             try {
                 String result;
 
-                boolean isUiRequest = "true".equalsIgnoreCase(request.getParameter("renderHtml"));
+                boolean isUiRequest = "true".equalsIgnoreCase(request.getParameter(RENDER_HTML_PARAMETER));
+                // renderHtml only selects the HTML view of this provider. It is no OAI-PMH
+                // argument, so the verbs must neither validate nor echo it.
+                request = new OaiArgumentsRequest(request);
 
                 if (isUiRequest) {
                     response.setContentType("text/html; charset=UTF-8");
@@ -440,6 +454,9 @@ public class OAIHandler extends HttpServlet {
                 Writer out = getWriter(request, response);
                 out.write(result);
                 out.close();
+            } catch (OAIServiceUnavailableException e) {
+                LOGGER.warn("SC_SERVICE_UNAVAILABLE: {}", e.getMessage());
+                sendServiceUnavailable(response, requestProperties, e.getMessage());
             } catch (FileNotFoundException e) {
                 LOGGER.warn("SC_NOT_FOUND: " + e.getMessage(),e);
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());
@@ -477,10 +494,76 @@ public class OAIHandler extends HttpServlet {
      * @return true=service is unavailable, false=service is available
      */
     protected boolean isServiceUnavailable(Properties properties) {
-        if (properties.getProperty("OAIHandler.serviceUnavailable") != null) {
-            return true;
+        String serviceUnavailable = properties.getProperty("OAIHandler.serviceUnavailable");
+        return serviceUnavailable != null && "true".equalsIgnoreCase(serviceUnavailable.trim());
+    }
+
+    /**
+     * Answer with HTTP 503 and a Retry-After header, which tells a harvester when to repeat
+     * the request (OAI-PMH 3.1.2.2). The period is OAIHandler.retryAfterSeconds.
+     */
+    static void sendServiceUnavailable(HttpServletResponse response, Properties properties, String message)
+            throws IOException {
+        response.setHeader("Retry-After", Integer.toString(getRetryAfterSeconds(properties)));
+        response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, message);
+    }
+
+    static int getRetryAfterSeconds(Properties properties) {
+        String configured = properties.getProperty("OAIHandler.retryAfterSeconds");
+        if (configured != null && !configured.isBlank()) {
+            try {
+                int seconds = Integer.parseInt(configured.trim());
+                if (seconds > 0) {
+                    return seconds;
+                }
+            } catch (NumberFormatException e) {
+                // fall through to the default
+            }
+            LOGGER.warn("OAIHandler.retryAfterSeconds must be a positive number, but is {}; using {}",
+                    configured, DEFAULT_RETRY_AFTER_SECONDS);
         }
-        return false;
+        return DEFAULT_RETRY_AFTER_SECONDS;
+    }
+
+    /**
+     * The request as the OAI-PMH verbs see it: without the renderHtml parameter.
+     */
+    static final class OaiArgumentsRequest extends HttpServletRequestWrapper {
+
+        OaiArgumentsRequest(HttpServletRequest request) {
+            super(request);
+        }
+
+        @Override
+        public String getParameter(String name) {
+            return RENDER_HTML_PARAMETER.equals(name) ? null : super.getParameter(name);
+        }
+
+        @Override
+        public String[] getParameterValues(String name) {
+            return RENDER_HTML_PARAMETER.equals(name) ? null : super.getParameterValues(name);
+        }
+
+        @Override
+        public Enumeration<String> getParameterNames() {
+            List<String> names = new ArrayList<>();
+            Enumeration<String> all = super.getParameterNames();
+            while (all != null && all.hasMoreElements()) {
+                String name = all.nextElement();
+                if (!RENDER_HTML_PARAMETER.equals(name)) {
+                    names.add(name);
+                }
+            }
+            return Collections.enumeration(names);
+        }
+
+        @Override
+        public Map<String, String[]> getParameterMap() {
+            Map<String, String[]> all = super.getParameterMap();
+            Map<String, String[]> parameters = new LinkedHashMap<>(all == null ? Map.of() : all);
+            parameters.remove(RENDER_HTML_PARAMETER);
+            return Collections.unmodifiableMap(parameters);
+        }
     }
 
     /**

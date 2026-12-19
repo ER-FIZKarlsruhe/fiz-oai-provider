@@ -24,6 +24,7 @@ import ORG.oclc.oai.server.verb.CannotDisseminateFormatException;
 import ORG.oclc.oai.server.verb.NoMetadataFormatsException;
 import ORG.oclc.oai.util.OAIUtil;
 import de.fiz_karlsruhe.FormatRegistry;
+import de.fiz_karlsruhe.OaiRuntimeException;
 import de.fiz_karlsruhe.model.Format;
 import de.fiz_karlsruhe.model.Item;
 import de.fiz_karlsruhe.service.BackendService;
@@ -91,9 +92,19 @@ public abstract class RecordFactory {
     }
     Item item = (Item) nativeItem;
 
-    //Filter the formats that are available for the item
-    List<Format> filteredFormats = getFormatRegistry().getFormats().stream().
-    		filter(element -> item.getFormats().contains(element.getMetadataPrefix())).collect(Collectors.toList());
+    List<String> itemFormats = item.getFormats();
+    if (itemFormats == null || itemFormats.isEmpty()) {
+      throw new NoMetadataFormatsException();
+    }
+
+    //Filter the formats that are available for the item (on a copy: the registry is refreshed from another thread)
+    List<Format> filteredFormats = new ArrayList<>(getFormatRegistry().getFormats()).stream().
+    		filter(element -> itemFormats.contains(element.getMetadataPrefix())).collect(Collectors.toList());
+
+    if (filteredFormats.isEmpty()) {
+      // <ListMetadataFormats/> without a metadataFormat is not a valid response
+      throw new NoMetadataFormatsException();
+    }
 
     return new ArrayList(filteredFormats);
   }
@@ -304,13 +315,14 @@ public abstract class RecordFactory {
           item = BackendService.getInstance().getItem(localIdentifier, metadataPrefix);
         }
 
-        if (item != null) {
-          xmlRec.append(XML_DECLARATION_PATTERN.matcher(item.getContent().getContent()).replaceAll("").trim());
-        } else {
-          throw new CannotDisseminateFormatException("Caoot find item in the backend");
+        if (item == null || item.getContent() == null || item.getContent().getContent() == null) {
+          throw new CannotDisseminateFormatException(metadataPrefix);
         }
-        } catch (IOException e) {
-        LOGGER.error(e.getMessage(), e);
+        xmlRec.append(XML_DECLARATION_PATTERN.matcher(item.getContent().getContent()).replaceAll("").trim());
+      } catch (IOException e) {
+        // fail the request: a record with an empty <metadata/> would look like a valid answer
+        LOGGER.error("Cannot load the {} content of {}", metadataPrefix, identifier, e);
+        throw new OaiRuntimeException(e);
       }
 
       xmlRec.append("</metadata>");

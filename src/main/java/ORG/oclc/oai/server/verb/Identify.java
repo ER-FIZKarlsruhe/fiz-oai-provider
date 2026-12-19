@@ -11,7 +11,6 @@
 package ORG.oclc.oai.server.verb;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Properties;
 
@@ -21,6 +20,7 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
+import ORG.oclc.oai.util.OAIUtil;
 
 /**
  * This class represents an Identify response on either the server or on the
@@ -33,7 +33,6 @@ public class Identify extends ServerVerb {
   private static ArrayList validParamNames = new ArrayList();
   static {
     validParamNames.add("verb");
-    validParamNames.add("renderHtml");
   }
 
   private static ArrayList requiredParamNames = new ArrayList();
@@ -42,72 +41,52 @@ public class Identify extends ServerVerb {
   }
 
   /**
-   * Construct the xml response on the server side.
+   * Construct the xml response on the server side. The values come from the configuration,
+   * which {@link IdentifyProperties} validates when the provider starts.
    *
    * @param context the servlet context
    * @param request the servlet request
    * @return a String containing the xml response
    */
   public static String construct(HashMap context, HttpServletRequest request, HttpServletResponse response,
-      Transformer serverTransformer) throws TransformerException {
+      Transformer serverTransformer) throws OAIInternalServerError, TransformerException {
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
     Properties properties = (Properties) context.get("OAIHandler.properties");
-    String baseURL = getXmlEncodedBaseURL(properties, request);
-    StringBuilder sb = new StringBuilder();
-    sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" ?>");
-    sb.append("<OAI-PMH xmlns=\"http://www.openarchives.org/OAI/2.0/\"");
-    sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
-    sb.append(" xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/");
-    sb.append(" http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd\">");
-    sb.append("<responseDate>");
-    sb.append(createResponseDate(new Date()));
-    sb.append("</responseDate>");
-    sb.append(getRequestElement(request, validParamNames, baseURL));
-    if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-      sb.append(new BadArgumentException().getMessage());
-    } else {
+
+    String result = buildResponse(properties, request, validParamNames, false, () -> {
+      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
+        throw new BadArgumentException();
+      }
+      // checked once at startup by OAIHandler; read here only if the verb is used without it
+      IdentifyProperties identify = context.get("OAIHandler.identify") instanceof IdentifyProperties checked
+          ? checked : IdentifyProperties.from(properties);
+      StringBuilder sb = new StringBuilder();
       sb.append("<Identify>");
       sb.append("<repositoryName>");
-      sb.append(properties.getProperty("Identify.repositoryName", "undefined"));
+      sb.append(OAIUtil.xmlEncode(identify.getRepositoryName()));
       sb.append("</repositoryName>");
       sb.append("<baseURL>");
-      sb.append(baseURL);
+      sb.append(getXmlEncodedBaseURL(properties, request));
       sb.append("</baseURL>");
       sb.append("<protocolVersion>2.0</protocolVersion>");
-      // the spec allows "one or more" adminEmail elements; a repository can configure
-      // several by separating them with commas in the Identify.adminEmail property
-      for (String adminEmail : properties.getProperty("Identify.adminEmail", "undefined").split(",")) {
-        String trimmedAdminEmail = adminEmail.trim();
-        if (!trimmedAdminEmail.isEmpty()) {
-          sb.append("<adminEmail>");
-          sb.append(trimmedAdminEmail);
-          sb.append("</adminEmail>");
-        }
+      for (String adminEmail : identify.getAdminEmails()) {
+        sb.append("<adminEmail>");
+        sb.append(OAIUtil.xmlEncode(adminEmail));
+        sb.append("</adminEmail>");
       }
       sb.append("<earliestDatestamp>");
-      sb.append(properties.getProperty("Identify.earliestDatestamp", "undefined"));
+      sb.append(identify.getEarliestDatestamp());
       sb.append("</earliestDatestamp>");
       sb.append("<deletedRecord>");
-      sb.append(properties.getProperty("Identify.deletedRecord", "undefined"));
+      sb.append(identify.getDeletedRecord());
       sb.append("</deletedRecord>");
-      // granularity is a required Identify element; default to the coarsest granularity
-      // every repository must support (matches AbstractCatalog's own fallback) rather than
-      // omitting the element when the property isn't configured
       sb.append("<granularity>");
-      sb.append(properties.getProperty("AbstractCatalog.granularity", "YYYY-MM-DD"));
+      sb.append(identify.getGranularity());
       sb.append("</granularity>");
       sb.append("<compression>gzip</compression>");
       sb.append("<compression>deflate</compression>");
 
-      String repositoryDecription = properties.getProperty("Identify.description");
-      String repositoryIdentifier = properties.getProperty("Identify.repositoryIdentifier");
-      String sampleIdentifier = properties.getProperty("Identify.sampleIdentifier");
-
-      if (repositoryDecription != null) {
-          sb.append("<description>");
-          sb.append(repositoryDecription);
-          sb.append("</description>");
-      } else if (repositoryIdentifier != null && sampleIdentifier != null) {
+      if (identify.getRepositoryIdentifier() != null && identify.getSampleIdentifier() != null) {
         sb.append("<description>");
         sb.append("<oai-identifier xmlns=\"http://www.openarchives.org/OAI/2.0/oai-identifier\"");
         sb.append(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
@@ -115,13 +94,18 @@ public class Identify extends ServerVerb {
             " xsi:schemaLocation=\"http://www.openarchives.org/OAI/2.0/oai-identifier http://www.openarchives.org/OAI/2.0/oai-identifier.xsd\">");
         sb.append("<scheme>oai</scheme>");
         sb.append("<repositoryIdentifier>");
-        sb.append(repositoryIdentifier);
+        sb.append(OAIUtil.xmlEncode(identify.getRepositoryIdentifier()));
         sb.append("</repositoryIdentifier>");
         sb.append("<delimiter>:</delimiter>");
         sb.append("<sampleIdentifier>");
-        sb.append(sampleIdentifier);
+        sb.append(OAIUtil.xmlEncode(identify.getSampleIdentifier()));
         sb.append("</sampleIdentifier>");
         sb.append("</oai-identifier>");
+        sb.append("</description>");
+      }
+      if (identify.getDescription() != null) {
+        sb.append("<description>");
+        sb.append(identify.getDescription());
         sb.append("</description>");
       }
       String descriptions = abstractCatalog.getDescriptions();
@@ -129,8 +113,8 @@ public class Identify extends ServerVerb {
         sb.append(descriptions);
       }
       sb.append("</Identify>");
-    }
-    sb.append("</OAI-PMH>");
-    return render(response, "text/xml; charset=UTF-8", sb.toString(), serverTransformer);
+      return sb.toString();
+    });
+    return render(response, "text/xml; charset=UTF-8", result, serverTransformer);
   }
 }
