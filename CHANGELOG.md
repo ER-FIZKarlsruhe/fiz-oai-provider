@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.7.5] – 2026-12-19
 
 OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15). Use this version together with oai-backend 1.8.
 
