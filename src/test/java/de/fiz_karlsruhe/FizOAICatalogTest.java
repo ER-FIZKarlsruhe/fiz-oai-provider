@@ -189,8 +189,8 @@ public class FizOAICatalogTest {
     catalog.getRecord(OAI_IDENTIFIER, "oai_dc");
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void getRecordWrapsABackendIOExceptionAsInternalServerError() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void getRecordReportsABackendFailureAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.getItem(LOCAL_IDENTIFIER, "oai_dc")).thenThrow(new IOException("backend down"));
 
@@ -246,8 +246,8 @@ public class FizOAICatalogTest {
     catalog.getSchemaLocations(OAI_IDENTIFIER);
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void getSchemaLocationsWrapsABackendExceptionAsInternalServerError() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void getSchemaLocationsReportsABackendFailureAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.getItem(LOCAL_IDENTIFIER)).thenThrow(new IOException("backend down"));
 
@@ -303,8 +303,8 @@ public class FizOAICatalogTest {
     assertEquals("250", resumptionMap.get("completeListSize"));
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void listIdentifiersWrapsABackendIOExceptionAsInternalServerError() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void listIdentifiersReportsABackendFailureAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.getItems(false, null, 100, null, "0001-01-01", "9999-12-31", "oai_dc"))
         .thenThrow(new IOException("backend down"));
@@ -358,6 +358,58 @@ public class FizOAICatalogTest {
     org.mockito.Mockito.verifyNoInteractions(backendService);
   }
 
+  @Test
+  public void aSearchMarkTheBackendRejectsIsABadResumptionToken() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    when(backendService.getItems(false, "mark-1", 100, null, "0001-01-01", "9999-12-31", "oai_dc"))
+        .thenThrow(new BackendService.InvalidSearchMarkException());
+    when(backendService.getItems(true, "mark-1", 100, null, "0001-01-01", "9999-12-31", "oai_dc"))
+        .thenThrow(new BackendService.InvalidSearchMarkException());
+
+    try {
+      catalog.listIdentifiers(resumptionToken("mark-1"));
+      Assert.fail("BadResumptionTokenException expected");
+    } catch (BadResumptionTokenException expected) {
+      // expected
+    }
+    try {
+      catalog.listRecords(resumptionToken("mark-1"));
+      Assert.fail("BadResumptionTokenException expected");
+    } catch (BadResumptionTokenException expected) {
+      // expected
+    }
+  }
+
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void aBackendFailureInTheMiddleOfAHarvestDoesNotInvalidateTheToken() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    when(backendService.getItems(false, "mark-1", 100, null, "0001-01-01", "9999-12-31", "oai_dc"))
+        .thenThrow(new BackendService.BackendStatusException("getItems", 500));
+
+    catalog.listIdentifiers(resumptionToken("mark-1"));
+  }
+
+  @Test
+  public void repositoryInfoComesFromTheBackendAndIsKeptForAWhile() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    de.fiz_karlsruhe.model.RepositoryInfo info = new de.fiz_karlsruhe.model.RepositoryInfo();
+    info.setDeletedRecord("persistent");
+    info.setEarliestDatestamp("2019-05-01T10:00:00Z");
+    when(backendService.getRepositoryInfo()).thenReturn(info);
+
+    assertEquals("persistent", catalog.getRepositoryInfo().getDeletedRecord());
+    assertEquals("2019-05-01T10:00:00Z", catalog.getRepositoryInfo().getEarliestDatestamp());
+    org.mockito.Mockito.verify(backendService, org.mockito.Mockito.times(1)).getRepositoryInfo();
+  }
+
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void repositoryInfoReportsABackendFailureAsServiceUnavailable() throws Exception {
+    FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
+    when(backendService.getRepositoryInfo()).thenThrow(new IOException("backend down"));
+
+    catalog.getRepositoryInfo();
+  }
+
   // --- listRecords(from, until, set, metadataPrefix) --------------------------------
 
   @Test(expected = CannotDisseminateFormatException.class)
@@ -391,8 +443,8 @@ public class FizOAICatalogTest {
     assertTrue(result.containsKey("resumptionMap"));
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void listRecordsWrapsABackendIOExceptionAsInternalServerError() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void listRecordsReportsABackendFailureAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.getItems(true, null, 100, null, "0001-01-01", "9999-12-31", "oai_dc"))
         .thenThrow(new IOException("backend down"));
@@ -468,16 +520,16 @@ public class FizOAICatalogTest {
     catalog.listSets("forged");
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void listSetsAnswersInternalServerErrorWhenTheBackendReturnsNoResult() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void listSetsReportsAMissingBackendResultAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.searchSets("tok")).thenReturn(null);
 
     catalog.listSets("tok");
   }
 
-  @Test(expected = ORG.oclc.oai.server.verb.OAIInternalServerError.class)
-  public void listSetsWrapsABackendExceptionAsInternalServerError() throws Exception {
+  @Test(expected = ORG.oclc.oai.server.verb.OAIServiceUnavailableException.class)
+  public void listSetsReportsABackendFailureAsServiceUnavailable() throws Exception {
     FizOAICatalog catalog = newCatalog(oaiDcFormatRegistry());
     when(backendService.searchSets(null)).thenThrow(new IOException("backend down"));
 

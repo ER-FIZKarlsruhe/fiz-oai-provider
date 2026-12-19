@@ -79,6 +79,20 @@ public class RepositoryDescriptionConformanceIT extends ConformanceTestBase {
         earliestDatestamp.matches(pattern));
   }
 
+  /** C-11, C-12: the backend knows its deleted-record policy and its earliest datestamp. */
+  @Test
+  public void deletedRecordAndEarliestDatestampComeFromTheBackend() throws Exception {
+    OaiResponse identify = get("verb", "Identify");
+    assertEquals("persistent", identify.text(IDENTIFY + "o:deletedRecord"));
+    assertEquals("2000-01-01T00:00:00Z", identify.text(IDENTIFY + "o:earliestDatestamp"));
+  }
+
+  /** C-04: the backend stores datestamps with seconds, so this is the only granularity. */
+  @Test
+  public void granularityIsSeconds() throws Exception {
+    assertEquals("YYYY-MM-DDThh:mm:ssZ", get("verb", "Identify").text(IDENTIFY + "o:granularity"));
+  }
+
   /** C-11: adminEmail holds an e-mail address, not a mailto: URI. */
   @Test
   public void adminEmailIsAnEmailAddress() throws Exception {

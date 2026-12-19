@@ -11,6 +11,7 @@
 package ORG.oclc.oai.server.verb;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Properties;
 
@@ -21,6 +22,7 @@ import javax.xml.transform.TransformerException;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
 import ORG.oclc.oai.util.OAIUtil;
+import de.fiz_karlsruhe.model.RepositoryInfo;
 
 /**
  * This class represents an Identify response on either the server or on the
@@ -60,6 +62,25 @@ public class Identify extends ServerVerb {
       // checked once at startup by OAIHandler; read here only if the verb is used without it
       IdentifyProperties identify = context.get("OAIHandler.identify") instanceof IdentifyProperties checked
           ? checked : IdentifyProperties.from(properties);
+      // Only the database can vouch for its deleted-record policy and its earliest datestamp,
+      // so its answer wins over the configuration.
+      RepositoryInfo repositoryInfo = abstractCatalog.getRepositoryInfo();
+      String deletedRecord = repositoryInfo != null && repositoryInfo.getDeletedRecord() != null
+          ? repositoryInfo.getDeletedRecord() : identify.getDeletedRecord();
+      if (deletedRecord == null || !IdentifyProperties.isDeletedRecordValue(deletedRecord)) {
+        LOGGER.error("No usable deletedRecord policy for the Identify response: {}", deletedRecord);
+        throw new OAIServiceUnavailableException("The repository is temporarily unavailable");
+      }
+      String earliestDatestamp = repositoryInfo != null && repositoryInfo.getEarliestDatestamp() != null
+          ? repositoryInfo.getEarliestDatestamp() : identify.getEarliestDatestamp();
+      if (earliestDatestamp == null) {
+        // a repository without records: any date up to now is a valid lower bound
+        earliestDatestamp = createResponseDate(new Date());
+      } else if (!AbstractCatalog.isValidUtcDateTime(earliestDatestamp)) {
+        LOGGER.error("No usable earliestDatestamp for the Identify response: {}", earliestDatestamp);
+        throw new OAIServiceUnavailableException("The repository is temporarily unavailable");
+      }
+
       StringBuilder sb = new StringBuilder();
       sb.append("<Identify>");
       sb.append("<repositoryName>");
@@ -75,10 +96,10 @@ public class Identify extends ServerVerb {
         sb.append("</adminEmail>");
       }
       sb.append("<earliestDatestamp>");
-      sb.append(identify.getEarliestDatestamp());
+      sb.append(earliestDatestamp);
       sb.append("</earliestDatestamp>");
       sb.append("<deletedRecord>");
-      sb.append(identify.getDeletedRecord());
+      sb.append(deletedRecord);
       sb.append("</deletedRecord>");
       sb.append("<granularity>");
       sb.append(identify.getGranularity());

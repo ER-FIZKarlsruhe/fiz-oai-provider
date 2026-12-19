@@ -22,9 +22,9 @@ import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.verb.CannotDisseminateFormatException;
 import ORG.oclc.oai.server.verb.NoMetadataFormatsException;
+import ORG.oclc.oai.server.verb.OAIServiceUnavailableException;
 import ORG.oclc.oai.util.OAIUtil;
 import de.fiz_karlsruhe.FormatRegistry;
-import de.fiz_karlsruhe.OaiRuntimeException;
 import de.fiz_karlsruhe.model.Format;
 import de.fiz_karlsruhe.model.Item;
 import de.fiz_karlsruhe.service.BackendService;
@@ -322,7 +322,7 @@ public abstract class RecordFactory {
       } catch (IOException e) {
         // fail the request: a record with an empty <metadata/> would look like a valid answer
         LOGGER.error("Cannot load the {} content of {}", metadataPrefix, identifier, e);
-        throw new OaiRuntimeException(e);
+        throw new OAIServiceUnavailableException("The repository is temporarily unavailable");
       }
 
       xmlRec.append("</metadata>");

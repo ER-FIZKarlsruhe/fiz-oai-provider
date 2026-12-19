@@ -41,6 +41,7 @@ import ORG.oclc.oai.server.verb.NoSetHierarchyException;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
 import ORG.oclc.oai.server.verb.ServerVerb;
 import de.fiz_karlsruhe.FormatRegistry;
+import de.fiz_karlsruhe.model.RepositoryInfo;
 
 /**
  * AbstractCatalog is the generic interface between OAICat and any arbitrary
@@ -200,25 +201,26 @@ public abstract class AbstractCatalog {
     }
 
     /**
-     * The granularity configured as AbstractCatalog.granularity, in the spelling of the
-     * protocol. Identify announces this value and the date arguments are checked against it,
-     * so both always agree.
+     * The granularity of the repository, in the spelling of the protocol. Identify announces
+     * this value and the date arguments are checked against it, so both always agree.
+     * <p>
+     * The backend stores every datestamp with seconds, so YYYY-MM-DDThh:mm:ssZ is the only
+     * granularity this provider can serve; AbstractCatalog.granularity may name it or be left
+     * out. Day granularity is refused: headers would still carry seconds, which the protocol
+     * forbids (OAI-PMH 3.3.2).
      *
-     * @return YYYY-MM-DD (also if the property is missing) or YYYY-MM-DDThh:mm:ssZ
+     * @return YYYY-MM-DDThh:mm:ssZ
      * @exception IllegalArgumentException the property holds another value
      */
     public static String resolveGranularity(Properties properties) {
         String granularity = properties.getProperty("AbstractCatalog.granularity");
-        if (granularity == null || granularity.isBlank()) {
-            return VALID_GRANULARITIES[0];
+        if (granularity == null || granularity.isBlank()
+                || VALID_GRANULARITIES[1].equalsIgnoreCase(granularity.trim())) {
+            return VALID_GRANULARITIES[1];
         }
-        for (String validGranularity : VALID_GRANULARITIES) {
-            if (validGranularity.equalsIgnoreCase(granularity.trim())) {
-                return validGranularity;
-            }
-        }
-        throw new IllegalArgumentException("AbstractCatalog.granularity must be " + VALID_GRANULARITIES[0]
-                + " or " + VALID_GRANULARITIES[1] + ", but is: " + granularity);
+        throw new IllegalArgumentException("AbstractCatalog.granularity must be " + VALID_GRANULARITIES[1]
+                + " (or be left out), but is: " + granularity
+                + ". The repository stores datestamps with seconds and cannot announce another granularity.");
     }
 
     /**
@@ -330,6 +332,17 @@ public abstract class AbstractCatalog {
             return (AbstractCatalog) oaiCatalogConstructor.newInstance(new Object[]
                                                                               {properties});
         }
+    }
+
+    /**
+     * What the database itself knows about the repository: its policy for deleted records and
+     * the earliest datestamp. Identify prefers these values to the configuration, because
+     * only the database can vouch for them.
+     *
+     * @return the repository info, or null if the database cannot tell
+     */
+    public RepositoryInfo getRepositoryInfo() {
+        return null;
     }
 
     /**

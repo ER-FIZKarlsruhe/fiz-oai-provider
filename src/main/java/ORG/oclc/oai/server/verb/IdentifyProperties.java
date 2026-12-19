@@ -111,10 +111,9 @@ public final class IdentifyProperties {
 
     String earliestDatestamp = readEarliestDatestamp(properties, granularity, problems);
 
+    // optional: the catalog reports the policy of the database, see Identify
     String deletedRecord = trimmed(properties, "Identify.deletedRecord");
-    if (deletedRecord == null) {
-      problems.add("Identify.deletedRecord is missing; it must be one of " + DELETED_RECORD_VALUES);
-    } else if (!DELETED_RECORD_VALUES.contains(deletedRecord)) {
+    if (deletedRecord != null && !isDeletedRecordValue(deletedRecord)) {
       problems.add("Identify.deletedRecord must be one of " + DELETED_RECORD_VALUES + ", but is: " + deletedRecord);
     }
 
@@ -200,34 +199,29 @@ public final class IdentifyProperties {
     return adminEmails;
   }
 
-  /** The earliest datestamp, expressed in the granularity of the repository (OAI-PMH 4.2). */
+  /**
+   * The optional fallback for the earliest datestamp, expressed in the granularity of the
+   * repository (OAI-PMH 4.2). The catalog reports the real one, see Identify.
+   */
   private static String readEarliestDatestamp(Properties properties, String granularity, List<String> problems) {
     String earliestDatestamp = trimmed(properties, "Identify.earliestDatestamp");
     if (earliestDatestamp == null) {
-      problems.add("Identify.earliestDatestamp is missing");
       return null;
     }
-    boolean isDay = AbstractCatalog.isValidDay(earliestDatestamp);
-    if (!isDay && !AbstractCatalog.isValidUtcDateTime(earliestDatestamp)) {
-      problems.add("Identify.earliestDatestamp must be a date (YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ), but is: "
-          + earliestDatestamp);
-      return null;
-    }
-    if (granularity == null) {
+    if (AbstractCatalog.isValidUtcDateTime(earliestDatestamp)) {
       return earliestDatestamp;
     }
-    boolean dayGranularity = granularity.length() == 10;
-    if (dayGranularity && !isDay) {
-      LOGGER.warn("Identify.earliestDatestamp {} is cut to the granularity {} of the repository",
-          earliestDatestamp, granularity);
-      return earliestDatestamp.substring(0, 10);
-    }
-    if (!dayGranularity && isDay) {
-      LOGGER.warn("Identify.earliestDatestamp {} is extended to the granularity {} of the repository",
-          earliestDatestamp, granularity);
+    if (AbstractCatalog.isValidDay(earliestDatestamp)) {
       return earliestDatestamp + "T00:00:00Z";
     }
-    return earliestDatestamp;
+    problems.add("Identify.earliestDatestamp must be a date (YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ), but is: "
+        + earliestDatestamp);
+    return null;
+  }
+
+  /** Is the value one of the three deletedRecord values of OAI-PMH.xsd? */
+  public static boolean isDeletedRecordValue(String value) {
+    return DELETED_RECORD_VALUES.contains(value);
   }
 
   /**
@@ -294,10 +288,12 @@ public final class IdentifyProperties {
     return adminEmails;
   }
 
+  /** The configured earliest datestamp (YYYY-MM-DDThh:mm:ssZ), or null if none is configured. */
   public String getEarliestDatestamp() {
     return earliestDatestamp;
   }
 
+  /** The configured deletedRecord policy, or null if none is configured. */
   public String getDeletedRecord() {
     return deletedRecord;
   }

@@ -37,7 +37,6 @@ public class IdentifyTest {
   public void constructReportsTheConfiguredRepositoryDetails() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
     Properties properties = validProperties();
-    properties.setProperty("AbstractCatalog.granularity", "YYYY-MM-DD");
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "Identify");
     HttpServletRequest request = VerbTestSupport.mockRequest(params);
@@ -49,9 +48,9 @@ public class IdentifyTest {
     assertTrue(result.contains("<baseURL>http://example.org/oai</baseURL>"));
     assertTrue(result.contains("<protocolVersion>2.0</protocolVersion>"));
     assertTrue(result.contains("<adminEmail>admin@example.org</adminEmail>"));
-    assertTrue(result.contains("<earliestDatestamp>2000-01-01</earliestDatestamp>"));
+    assertTrue(result.contains("<earliestDatestamp>2000-01-01T00:00:00Z</earliestDatestamp>"));
     assertTrue(result.contains("<deletedRecord>no</deletedRecord>"));
-    assertTrue(result.contains("<granularity>YYYY-MM-DD</granularity>"));
+    assertTrue(result.contains("<granularity>YYYY-MM-DDThh:mm:ssZ</granularity>"));
     assertTrue(result.contains("<compression>gzip</compression>"));
     assertTrue(result.contains("<compression>deflate</compression>"));
   }
@@ -73,7 +72,7 @@ public class IdentifyTest {
   }
 
   @Test
-  public void constructDefaultsGranularityToDayWhenNotConfigured() throws Exception {
+  public void constructAnnouncesSecondsGranularityWhenNoneIsConfigured() throws Exception {
     AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
     Map<String, String> params = new LinkedHashMap<>();
     params.put("verb", "Identify");
@@ -82,7 +81,54 @@ public class IdentifyTest {
 
     String result = Identify.construct(VerbTestSupport.context(validProperties(), catalog), request, response, null);
 
-    assertTrue(result.contains("<granularity>YYYY-MM-DD</granularity>"));
+    assertTrue(result.contains("<granularity>YYYY-MM-DDThh:mm:ssZ</granularity>"));
+  }
+
+  @Test
+  public void constructPrefersTheRepositoryInfoOfTheCatalogToTheConfiguration() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    de.fiz_karlsruhe.model.RepositoryInfo info = new de.fiz_karlsruhe.model.RepositoryInfo();
+    info.setDeletedRecord("persistent");
+    info.setEarliestDatestamp("2019-05-01T10:00:00Z");
+    org.mockito.Mockito.when(catalog.getRepositoryInfo()).thenReturn(info);
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result = Identify.construct(VerbTestSupport.context(validProperties(), catalog), request, response, null);
+
+    assertTrue(result, result.contains("<deletedRecord>persistent</deletedRecord>"));
+    assertTrue(result, result.contains("<earliestDatestamp>2019-05-01T10:00:00Z</earliestDatestamp>"));
+  }
+
+  @Test
+  public void constructUsesTheConfiguredEarliestDatestampForARepositoryWithoutRecords() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    de.fiz_karlsruhe.model.RepositoryInfo info = new de.fiz_karlsruhe.model.RepositoryInfo();
+    info.setDeletedRecord("no");
+    org.mockito.Mockito.when(catalog.getRepositoryInfo()).thenReturn(info);
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    String result = Identify.construct(VerbTestSupport.context(validProperties(), catalog), request, response, null);
+
+    assertTrue(result, result.contains("<earliestDatestamp>2000-01-01T00:00:00Z</earliestDatestamp>"));
+  }
+
+  @Test(expected = OAIServiceUnavailableException.class)
+  public void constructSignalsServiceUnavailableWithoutADeletedRecordPolicy() throws Exception {
+    AbstractCatalog catalog = VerbTestSupport.mockCatalogAcceptingAllParams();
+    Properties properties = validProperties();
+    properties.remove("Identify.deletedRecord");
+    Map<String, String> params = new LinkedHashMap<>();
+    params.put("verb", "Identify");
+    HttpServletRequest request = VerbTestSupport.mockRequest(params);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    Identify.construct(VerbTestSupport.context(properties, catalog), request, response, null);
   }
 
   @Test

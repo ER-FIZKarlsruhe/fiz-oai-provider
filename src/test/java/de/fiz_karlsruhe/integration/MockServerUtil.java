@@ -40,6 +40,7 @@ public class MockServerUtil  implements ExpectationInitializer {
     // expectations below match any item or set request.
     de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectations.register(mockServerClient);
 
+    initGetRepositoryInfo(mockServerClient);
     initGetSpecificFormat(mockServerClient);
     initGetAllFormats(mockServerClient);
     initGetAllCrosswalks(mockServerClient);
@@ -266,7 +267,9 @@ public class MockServerUtil  implements ExpectationInitializer {
   
   
   private void initGetItemsNoResultData(MockServerClient serverClient) {
-    serverClient.when(request().withMethod("GET").withPath("/item").withQueryStringParameters(new Parameter("content", Arrays.asList("false")), new Parameter("set", Arrays.asList("empty")) ))
+    // For ListIdentifiers (content=false) and ListRecords (content=true). A request without an
+    // expectation gets MockServer's 404, which the provider reports as a backend failure.
+    serverClient.when(request().withMethod("GET").withPath("/item").withQueryStringParameters(new Parameter("set", Arrays.asList("empty")) ))
         .respond(response().withStatusCode(200)
             .withBody("{\n" + 
                 "    \"total\": \"0\",\n" + 
@@ -357,6 +360,13 @@ public class MockServerUtil  implements ExpectationInitializer {
                 "  \"identifierCssSelector\":\"\"\n" + 
                 "}"));
   }
+
+    private void initGetRepositoryInfo(MockServerClient serverClient) {
+        serverClient.when(request().withMethod("GET").withPath("/info/repository"))
+                .respond(response().withStatusCode(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody("{\"deletedRecord\":\"persistent\",\"earliestDatestamp\":\"2000-01-01T00:00:00Z\"}"));
+    }
 
     private void initGetAllSets(MockServerClient serverClient) {
         serverClient

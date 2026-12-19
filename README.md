@@ -63,9 +63,9 @@ Below are detailed descriptions of configuration settings available via `oaicat.
   AbstractCatalog.secondsToLive=3600
   ```
 - `AbstractCatalog.granularity`
-  - Granularity of the datestamps, announced in the Identify response: `YYYY-MM-DD` or
-    `YYYY-MM-DDThh:mm:ssZ`. The provider does not start with any other value. Use
-    `YYYY-MM-DDThh:mm:ssZ`: the backend stores datestamps with seconds.
+  - Optional. Granularity of the datestamps, announced in the Identify response. The only
+    supported value is `YYYY-MM-DDThh:mm:ssZ`, because the backend stores datestamps with
+    seconds; the provider does not start with any other value, including `YYYY-MM-DD`.
   ```properties
   AbstractCatalog.granularity=YYYY-MM-DDThh:mm:ssZ
   ```
@@ -113,14 +113,17 @@ or illegal; the log names every problem.
   Identify.adminEmail=noreply@your-domain.de
   ```
 - `Identify.earliestDatestamp`
-  - Required. A date no later than the earliest datestamp in the repository, as `YYYY-MM-DD`
-    or `YYYY-MM-DDThh:mm:ssZ`. The response shows it in the configured granularity.
+  - Optional fallback, as `YYYY-MM-DD` or `YYYY-MM-DDThh:mm:ssZ`. The provider asks the
+    backend (`GET /info/repository`, backend 1.8 or later) for the earliest datestamp and
+    uses this value only if the backend holds no item yet or does not offer that request.
   ```properties
   Identify.earliestDatestamp=2000-01-01T00:00:00Z
   ```
 - `Identify.deletedRecord`
-  - Required. How the repository keeps track of deleted records: `no`, `transient` or
-    `persistent`. It has to match the `deletedRecord` setting of the backend.
+  - Optional fallback: `no`, `transient` or `persistent`. The provider announces the
+    `deletedRecord` setting of the backend (`GET /info/repository`, backend 1.8 or later)
+    and uses this value only with a backend that does not offer that request. Without
+    either, Identify is answered with HTTP 503.
   ```properties
   Identify.deletedRecord=persistent
   ```

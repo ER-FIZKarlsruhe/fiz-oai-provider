@@ -55,6 +55,9 @@ public final class ConformanceMockExpectations {
   /** A search mark after which the backend finds nothing. */
   public static final String MARK_EMPTY_PAGE = "markEmpty";
 
+  /** A searchMark the backend answers with 400. */
+  public static final String MARK_REJECTED = "markRejected";
+
   /** completeListSize of {@link #SET_PAGED}; has to exceed FizOAICatalog.maxListSize (100). */
   public static final long PAGED_TOTAL = 150;
 
@@ -98,6 +101,10 @@ public final class ConformanceMockExpectations {
     whenSearch(client, SET_BACKEND_400).respond(response().withStatusCode(400));
 
     whenSearch(client, SET_EMPTY).respond(json(searchResult(null, 0, 0, List.of())));
+
+    client.when(request().withMethod("GET").withPath("/item").withQueryStringParameters(
+        new Parameter("set", SET_PAGED), new Parameter("searchMark", MARK_REJECTED)))
+        .respond(response().withStatusCode(400));
 
     client.when(request().withMethod("GET").withPath("/item").withQueryStringParameters(
         new Parameter("set", SET_PAGED), new Parameter("searchMark", MARK_EMPTY_PAGE)))

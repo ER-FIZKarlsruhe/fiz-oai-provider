@@ -150,17 +150,20 @@ public class AbstractCatalogTest {
   @Test
   public void resolveGranularityReturnsTheProtocolSpellingAndRejectsOtherValues() {
     Properties properties = new Properties();
-    assertEquals("YYYY-MM-DD", AbstractCatalog.resolveGranularity(properties));
+    assertEquals("YYYY-MM-DDThh:mm:ssZ", AbstractCatalog.resolveGranularity(properties));
 
     properties.setProperty("AbstractCatalog.granularity", "yyyy-mm-ddThh:mm:ssZ");
     assertEquals("YYYY-MM-DDThh:mm:ssZ", AbstractCatalog.resolveGranularity(properties));
 
-    properties.setProperty("AbstractCatalog.granularity", "YYYY-MM");
-    try {
-      AbstractCatalog.resolveGranularity(properties);
-      org.junit.Assert.fail("an unknown granularity must be rejected");
-    } catch (IllegalArgumentException expected) {
-      // expected
+    // the backend stores datestamps with seconds, so day granularity cannot be announced
+    for (String unsupported : new String[] { "YYYY-MM-DD", "YYYY-MM" }) {
+      properties.setProperty("AbstractCatalog.granularity", unsupported);
+      try {
+        AbstractCatalog.resolveGranularity(properties);
+        org.junit.Assert.fail("the granularity " + unsupported + " must be rejected");
+      } catch (IllegalArgumentException expected) {
+        // expected
+      }
     }
   }
 

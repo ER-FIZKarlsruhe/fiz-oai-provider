@@ -64,8 +64,6 @@ public class IdentifyPropertiesTest {
 
     assertTrue(problems, problems.contains("Identify.repositoryName is missing"));
     assertTrue(problems, problems.contains("Identify.adminEmail is missing"));
-    assertTrue(problems, problems.contains("Identify.earliestDatestamp is missing"));
-    assertTrue(problems, problems.contains("Identify.deletedRecord is missing"));
   }
 
   @Test
@@ -95,14 +93,30 @@ public class IdentifyPropertiesTest {
   }
 
   @Test
+  public void dayGranularityIsRejected() {
+    Properties properties = valid();
+    properties.setProperty("AbstractCatalog.granularity", "YYYY-MM-DD");
+
+    assertTrue(problemsOf(properties).contains("AbstractCatalog.granularity must be YYYY-MM-DDThh:mm:ssZ"));
+  }
+
+  @Test
+  public void deletedRecordAndEarliestDatestampAreOptional() {
+    Properties properties = valid();
+    properties.remove("Identify.deletedRecord");
+    properties.remove("Identify.earliestDatestamp");
+
+    IdentifyProperties identify = IdentifyProperties.from(properties);
+
+    assertNull(identify.getDeletedRecord());
+    assertNull(identify.getEarliestDatestamp());
+  }
+
+  @Test
   public void earliestDatestampIsExpressedInTheGranularityOfTheRepository() {
     Properties properties = valid();
     properties.setProperty("Identify.earliestDatestamp", "2000-01-01");
     assertEquals("2000-01-01T00:00:00Z", IdentifyProperties.from(properties).getEarliestDatestamp());
-
-    properties.setProperty("AbstractCatalog.granularity", "YYYY-MM-DD");
-    properties.setProperty("Identify.earliestDatestamp", "2000-01-01T12:00:00Z");
-    assertEquals("2000-01-01", IdentifyProperties.from(properties).getEarliestDatestamp());
 
     properties.setProperty("Identify.earliestDatestamp", "2000-02-30");
     assertTrue(problemsOf(properties).contains("Identify.earliestDatestamp must be a date"));

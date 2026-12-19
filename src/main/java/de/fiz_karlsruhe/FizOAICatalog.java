@@ -33,6 +33,7 @@ import ORG.oclc.oai.server.verb.NoItemsMatchException;
 import ORG.oclc.oai.server.verb.NoMetadataFormatsException;
 import ORG.oclc.oai.server.verb.NoSetHierarchyException;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
+import ORG.oclc.oai.server.verb.OAIServiceUnavailableException;
 import ORG.oclc.oai.util.OAIUtil;
 import de.fiz_karlsruhe.service.BackendService;
 
@@ -62,6 +63,10 @@ public class FizOAICatalog extends AbstractCatalog {
   private String backendBaseUrl;
 
   private BackendService backendService;
+
+  private static final long REPOSITORY_INFO_MILLIS_TO_LIVE = 60_000L;
+
+  private volatile CachedRepositoryInfo repositoryInfo;
 
   public FizOAICatalog(Properties properties) {
     showBanner();
@@ -135,8 +140,7 @@ public class FizOAICatalog extends AbstractCatalog {
 
       return constructRecord(nativeItem, metadataPrefix);
     } catch (IOException e) {
-      logger.error("Cannot read record", e);
-      throw new OAIInternalServerError("Database Failure");
+      throw backendUnavailable(e);
     }
   }
 
@@ -167,8 +171,7 @@ public class FizOAICatalog extends AbstractCatalog {
     try {
       nativeItem = backendService.getItem(localIdentifier);
     } catch (IOException e) {
-      logger.error("Cannot read schema locations for identifier {}", oaiIdentifier, e);
-      throw new OAIInternalServerError("Database Failure");
+      throw backendUnavailable(e);
     }
 
     if (nativeItem != null) {
@@ -229,8 +232,7 @@ public class FizOAICatalog extends AbstractCatalog {
       }
 
     } catch (IOException e) {
-      logger.error(e.getMessage(), e);
-      throw new OAIInternalServerError(e.getMessage());
+      throw backendUnavailable(e);
     }
 
     /*****************************************************************
@@ -303,9 +305,11 @@ public class FizOAICatalog extends AbstractCatalog {
         throw new BadResumptionTokenException();
       }
 
+    } catch (BackendService.InvalidSearchMarkException e) {
+      logger.info("The backend rejected the searchMark of the resumptionToken");
+      throw new BadResumptionTokenException();
     } catch (IOException e) {
-      logger.error(e.getMessage(), e);
-      throw new OAIInternalServerError(e.getMessage());
+      throw backendUnavailable(e);
     }
 
     if (StringUtils.isNotBlank(result.getSearchMark())) {
@@ -404,8 +408,7 @@ public class FizOAICatalog extends AbstractCatalog {
       }
 
     } catch (IOException e) {
-      logger.error(e.getMessage(), e);
-      throw new OAIInternalServerError(e.getMessage());
+      throw backendUnavailable(e);
     }
 
     /*****************************************************************
@@ -468,9 +471,11 @@ public class FizOAICatalog extends AbstractCatalog {
         throw new BadResumptionTokenException();
       }
 
+    } catch (BackendService.InvalidSearchMarkException e) {
+      logger.info("The backend rejected the searchMark of the resumptionToken");
+      throw new BadResumptionTokenException();
     } catch (IOException e) {
-      logger.error(e.getMessage(), e);
-      throw new OAIInternalServerError(e.getMessage());
+      throw backendUnavailable(e);
     } catch (CannotDisseminateFormatException e) {
       // the token asks for a format that is not available (any more): the token is unusable
       logger.info("Cannot disseminate format for resumptionToken {}", resumptionTokenParam, e);
@@ -503,6 +508,50 @@ public class FizOAICatalog extends AbstractCatalog {
       throw new BadResumptionTokenException();
     }
     return token;
+  }
+
+  /**
+   * A request to the backend failed. This is a problem of the server, so the harvester gets
+   * HTTP 503 with Retry-After (OAI-PMH 3.1.2.2) and repeats the request later. It must never
+   * be answered with idDoesNotExist, noRecordsMatch or badResumptionToken: those say that
+   * there is nothing (more) to harvest.
+   */
+  private static OAIServiceUnavailableException backendUnavailable(IOException cause) {
+    logger.error("The backend request failed: {}", cause.getMessage(), cause);
+    return new OAIServiceUnavailableException("The repository is temporarily unavailable");
+  }
+
+  /**
+   * The deleted-record policy and the earliest datestamp, as the backend reports them. The
+   * answer is kept for a minute, so that Identify requests do not each cause a backend request.
+   *
+   * @return the repository info, or null if the backend does not offer it
+   */
+  @Override
+  public RepositoryInfo getRepositoryInfo() {
+    CachedRepositoryInfo cached = repositoryInfo;
+    long now = System.currentTimeMillis();
+    if (cached != null && now - cached.readAt < REPOSITORY_INFO_MILLIS_TO_LIVE) {
+      return cached.info;
+    }
+    try {
+      // null: a backend before 1.8, Identify then falls back to the configuration
+      RepositoryInfo info = backendService.getRepositoryInfo();
+      repositoryInfo = new CachedRepositoryInfo(info, now);
+      return info;
+    } catch (IOException e) {
+      throw backendUnavailable(e);
+    }
+  }
+
+  private static final class CachedRepositoryInfo {
+    private final RepositoryInfo info;
+    private final long readAt;
+
+    private CachedRepositoryInfo(RepositoryInfo info, long readAt) {
+      this.info = info;
+      this.readAt = readAt;
+    }
   }
 
   private String getSetXML(Set setItem) throws IllegalArgumentException {
@@ -555,18 +604,14 @@ public class FizOAICatalog extends AbstractCatalog {
       try {
           ListSetsResult result = backendService.searchSets(resumptionToken);
           if (result == null || result.getSets() == null) {
-              throw new OAIInternalServerError("Cannot retrieve sets from backend");
+              throw backendUnavailable(new IOException("The backend returned no set list"));
           }
           return result;
       } catch (BackendService.InvalidResumptionTokenException e) {
           logger.info("The backend rejected the ListSets resumptionToken");
           throw new BadResumptionTokenException();
-      } catch (OAIInternalServerError e) {
-          throw e;
-      } catch (Exception e) {
-          // Log the original cause
-          logger.error("Error retrieving sets from backend", e);
-          throw new OAIInternalServerError("Cannot retrieve sets from backend");
+      } catch (IOException e) {
+          throw backendUnavailable(e);
       }
   }
 

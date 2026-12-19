@@ -39,6 +39,7 @@ import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 
@@ -94,6 +95,10 @@ public class BackendService {
 	    return INSTANCE;
 	  }
 
+  /**
+   * @return the item with its content in the given format, or null if the backend does not know it
+   * @throws IOException if the backend cannot be reached or does not answer properly
+   */
   public Item getItem(String localIdentifier, String metadataPrefix) throws IOException {
     if (localIdentifier == null || localIdentifier.isEmpty()) {
       throw new IllegalArgumentException("localIdentifier must not be null");
@@ -103,56 +108,32 @@ public class BackendService {
       throw new IllegalArgumentException("metadataPrefix must not be null");
     }
 
-    Item item = null;
     String url = backendBaseUrl + "/item/" + URLEncoder.encode(localIdentifier, StandardCharsets.UTF_8)
             + "?format=" + URLEncoder.encode(metadataPrefix, StandardCharsets.UTF_8) + "&content=true";
 
     logger.info("getItem localIdentifier + metadataPrefix  url: {}", url);
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-
-        item = OBJECT_MAPPER.readValue(json, Item.class);
-      }
-    } catch (IOException e) {
-      logger.error("Error on getItem", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getItem", e);
-      throw new IOException(e);
-    }
-
-    return item;
+    return get("getItem", url, true, json -> OBJECT_MAPPER.readValue(json, Item.class));
   }
 
+  /**
+   * @return the item, or null if the backend does not know it
+   * @throws IOException if the backend cannot be reached or does not answer properly
+   */
   public Item getItem(String localIdentifier) throws IOException {
     if (localIdentifier == null || localIdentifier.isEmpty()) {
       throw new IllegalArgumentException("localIdentifier must not be null");
     }
 
-    Item item = null;
     String url = backendBaseUrl + "/item/" + URLEncoder.encode(localIdentifier, StandardCharsets.UTF_8);
 
     logger.debug("getItem localIdentifier url: {}", url);
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-
-        item = OBJECT_MAPPER.readValue(json, Item.class);
-      }
-    } catch (IOException e) {
-      logger.error("Error on getItem", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getItem", e);
-      throw new IOException(e);
-    }
-
-    return item;
+    return get("getItem", url, true, json -> OBJECT_MAPPER.readValue(json, Item.class));
   }
 
-
+  /**
+   * @throws InvalidSearchMarkException if the backend rejects the searchMark (HTTP 400)
+   * @throws IOException if the backend cannot be reached or does not answer properly
+   */
   public SearchResult<Item> getItems(boolean withContent, String searchMark, long rows, String set, String from, String until, String metadataPrefix)
       throws IOException {
     if (metadataPrefix == null || metadataPrefix.isEmpty()) {
@@ -178,75 +159,34 @@ public class BackendService {
       url.append("&until=").append(URLEncoder.encode(until, StandardCharsets.UTF_8));
     }
 
-    logger.info("getItems url: {}", url.toString());
-    SearchResult<Item> result = null;
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url.toString()))) {
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-        logger.debug("json {}", json);
-        JavaType type = OBJECT_MAPPER.getTypeFactory().constructParametricType(SearchResult.class, Item.class);
-        result = OBJECT_MAPPER.readValue(json, type);
+    logger.info("getItems url: {}", url);
+    JavaType type = OBJECT_MAPPER.getTypeFactory().constructParametricType(SearchResult.class, Item.class);
+    try {
+      return get("getItems", url.toString(), false, json -> OBJECT_MAPPER.<SearchResult<Item>>readValue(json, type));
+    } catch (BackendStatusException e) {
+      // from, until, set and metadataPrefix were checked by the provider, so a 400 for a
+      // request with a searchMark means the backend cannot use the searchMark
+      if (e.getStatusCode() == 400 && StringUtils.isNotEmpty(searchMark)) {
+        throw new InvalidSearchMarkException();
       }
-    } catch (IOException e) {
-      logger.error("Error on getIdentifiers", e);
       throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getIdentifiers", e);
-      throw new IOException(e);
     }
-
-    return result;
   }
 
   public List<Format> getFormats() throws IOException {
     String url = backendBaseUrl + "/format";
 
     logger.info("getFormats url: {}", url);
-    List<Format> formatList = null;
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-
-      logger.info("getFormats response code: {}", response.getCode());
-
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-        formatList = new ArrayList<Format>(Arrays.asList(OBJECT_MAPPER.readValue(json, Format[].class)));
-      }
-    } catch (IOException e) {
-      logger.error("Error on getFormats", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getFormats", e);
-      throw new IOException(e);
-    }
-
-    return formatList;
+    return get("getFormats", url, false,
+        json -> new ArrayList<Format>(Arrays.asList(OBJECT_MAPPER.readValue(json, Format[].class))));
   }
 
+  /** @return the format, or null if the backend does not know it */
   public Format getFormat(String metadataPrefix) throws IOException {
     String url = backendBaseUrl + "/format/" + URLEncoder.encode(metadataPrefix, StandardCharsets.UTF_8);
 
     logger.info("getFormat url: {}", url);
-    Format format = null;
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-
-      logger.info("getFormat response code: {}", response.getCode());
-
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-        format = OBJECT_MAPPER.readValue(json, Format.class);
-      }
-    } catch (IOException e) {
-      logger.error("Error on getFormats", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getFormats", e);
-      throw new IOException(e);
-    }
-
-    return format;
+    return get("getFormat", url, true, json -> OBJECT_MAPPER.readValue(json, Format.class));
   }
 
 
@@ -254,25 +194,8 @@ public class BackendService {
     String url = backendBaseUrl + "/crosswalk";
 
     logger.info("getTransformations url: {}", url);
-    List<Transformation> transformationList = null;
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-
-      logger.info("getTransformations response code: {}", response.getCode());
-
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-        transformationList = new ArrayList<Transformation>(Arrays.asList(OBJECT_MAPPER.readValue(json, Transformation[].class)));
-      }
-    } catch (IOException e) {
-      logger.error("Error on getTransformations", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getTransformations", e);
-      throw new IOException(e);
-    }
-
-    return transformationList;
+    return get("getTransformations", url, false,
+        json -> new ArrayList<Transformation>(Arrays.asList(OBJECT_MAPPER.readValue(json, Transformation[].class))));
   }
 
 
@@ -280,65 +203,83 @@ public class BackendService {
     String url = backendBaseUrl + "/set";
     logger.info("getSets url {}", url);
 
-    List<Set> setObjects = null;
-
-    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-
-      logger.info("getSets response code: {}", response.getCode());
-
-
-      if (response.getCode() == 200) {
-        String json = EntityUtils.toString(response.getEntity());
-        setObjects = new ArrayList<Set>(Arrays.asList(OBJECT_MAPPER.readValue(json, Set[].class)));
-      }
-    } catch (IOException e) {
-      logger.error("Error on getIdentifiers", e);
-      throw e;
-    } catch (ParseException e) {
-      logger.error("Error on getIdentifiers", e);
-      throw new IOException(e);
-    }
-
-    return setObjects;
+    return get("getSets", url, false,
+        json -> new ArrayList<Set>(Arrays.asList(OBJECT_MAPPER.readValue(json, Set[].class))));
   }
 
-    public ListSetsResult searchSets(String resumptionToken) throws IOException {
-        String url = backendBaseUrl + "/set/search";
+  /**
+   * @throws InvalidResumptionTokenException if the backend rejects the token (HTTP 400)
+   * @throws IOException if the backend cannot be reached or does not answer properly
+   */
+  public ListSetsResult searchSets(String resumptionToken) throws IOException {
+    String url = backendBaseUrl + "/set/search";
 
-        if (StringUtils.isNotEmpty(resumptionToken)) {
-            url = url + "?resumptionToken=" + URLEncoder.encode(resumptionToken, StandardCharsets.UTF_8);
-        }
-
-        logger.info("searchSets url {}", url);
-
-        ListSetsResult result = null;
-
-        try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
-
-            int statusCode = response.getCode();
-            logger.info("getSets response code: {}", statusCode);
-
-            if (statusCode == 200) {
-                String json = EntityUtils.toString(response.getEntity());
-                result = OBJECT_MAPPER.readValue(json, ListSetsResult.class);
-            } else if (statusCode == 400) {
-                // The backend answers 400 for a resumption token it cannot read
-                throw new InvalidResumptionTokenException();
-            } else {
-                throw new IOException("Unexpected status " + statusCode + " when calling searchSets");
-            }
-        } catch (IOException e) {
-            logger.error("Error on searchSets", e);
-            throw e;
-        } catch (ParseException e) {
-            logger.error("Error on searchSets", e);
-            throw new IOException(e);
-        }
-
-        return result;
+    if (StringUtils.isNotEmpty(resumptionToken)) {
+      url = url + "?resumptionToken=" + URLEncoder.encode(resumptionToken, StandardCharsets.UTF_8);
     }
 
+    logger.info("searchSets url {}", url);
 
+    try {
+      return get("searchSets", url, false, json -> OBJECT_MAPPER.readValue(json, ListSetsResult.class));
+    } catch (BackendStatusException e) {
+      if (e.getStatusCode() == 400) {
+        // The backend answers 400 for a resumption token it cannot read
+        throw new InvalidResumptionTokenException();
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * What the backend knows about the repository as a whole: its policy for deleted records
+   * and the earliest datestamp. Identify announces these values.
+   *
+   * @return the repository info, or null if the backend does not offer it (before 1.8)
+   */
+  public RepositoryInfo getRepositoryInfo() throws IOException {
+    String url = backendBaseUrl + "/info/repository";
+
+    logger.debug("getRepositoryInfo url {}", url);
+    return get("getRepositoryInfo", url, true, json -> OBJECT_MAPPER.readValue(json, RepositoryInfo.class));
+  }
+
+  /** Reads the JSON body of a backend answer. */
+  @FunctionalInterface
+  private interface JsonReader<T> {
+    T read(String json);
+  }
+
+  /**
+   * Send a GET request to the backend and read its answer. Only 200 is a result, and 404 means
+   * "does not exist" only where the request names a single resource. Every other status is a
+   * failure of the backend: it must not be mistaken for an empty result, because a harvester
+   * that is told "no records" does not come back for them.
+   *
+   * @param notFoundIsNull whether 404 is an answer (null) instead of a failure
+   * @throws BackendStatusException if the backend answers with an unexpected status
+   * @throws IOException if the backend cannot be reached or its answer cannot be read
+   */
+  private <T> T get(String operation, String url, boolean notFoundIsNull, JsonReader<T> reader) throws IOException {
+    try (CloseableHttpResponse response = HTTP_CLIENT.execute(getHttpGet(url))) {
+      int statusCode = response.getCode();
+      logger.debug("{} response code: {}", operation, statusCode);
+      if (statusCode == 200) {
+        return reader.read(EntityUtils.toString(response.getEntity()));
+      }
+      EntityUtils.consumeQuietly(response.getEntity());
+      if (statusCode == 404 && notFoundIsNull) {
+        return null;
+      }
+      throw new BackendStatusException(operation, statusCode);
+    } catch (IOException e) {
+      logger.error("Error on {}: {}", operation, e.getMessage());
+      throw e;
+    } catch (ParseException | JacksonException e) {
+      logger.error("Error on {}", operation, e);
+      throw new IOException("Cannot read the answer of the backend for " + operation, e);
+    }
+  }
 
   private HttpGet getHttpGet(String url) {
     ConfigurationService configurationService = ConfigurationService.getInstance();
@@ -363,6 +304,31 @@ public class BackendService {
           + "the backend will reject the provider's requests");
     }
     return httpGet;
+  }
+
+  /** The backend answered with a status that is neither a result nor "not found". */
+  public static class BackendStatusException extends IOException {
+    private static final long serialVersionUID = 1L;
+
+    private final int statusCode;
+
+    public BackendStatusException(String operation, int statusCode) {
+      super("Unexpected status " + statusCode + " from the backend for " + operation);
+      this.statusCode = statusCode;
+    }
+
+    public int getStatusCode() {
+      return statusCode;
+    }
+  }
+
+  /** The backend rejected the searchMark of an item search (HTTP 400). */
+  public static class InvalidSearchMarkException extends IOException {
+    private static final long serialVersionUID = 1L;
+
+    public InvalidSearchMarkException() {
+      super("The backend rejected the searchMark");
+    }
   }
 
   /** The backend rejected the resumption token of a set search (HTTP 400). */

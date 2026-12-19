@@ -2,11 +2,14 @@
 
 ## [Unreleased]
 
-OAI-PMH 2.0 conformance fixes inside the provider (phase 1 of the conformance report, findings C-01, C-02, C-05 to C-08, C-10, C-11, C-14).
+OAI-PMH 2.0 conformance fixes (phases 1 and 2 of the conformance report, findings C-01 to C-12, C-14). Use this version together with oai-backend 1.8.
 
 ### Upgrade notes
 
-* The Identify configuration is checked at startup. The provider does not start if `Identify.repositoryName`, `Identify.adminEmail`, `Identify.earliestDatestamp` or `Identify.deletedRecord` is missing or illegal, or if `AbstractCatalog.granularity` is neither `YYYY-MM-DD` nor `YYYY-MM-DDThh:mm:ssZ`. The log names every problem.
+* The Identify configuration is checked at startup. The provider does not start if `Identify.repositoryName` or `Identify.adminEmail` is missing or illegal, or if `Identify.earliestDatestamp` or `Identify.deletedRecord` holds an illegal value. The log names every problem.
+* `AbstractCatalog.granularity` must be `YYYY-MM-DDThh:mm:ssZ` or be left out. The provider does not start with `YYYY-MM-DD`: the backend stores datestamps with seconds, and a repository that announces day granularity must not deliver them. A harvester that saw day granularity before sees the new value in the Identify response; day-only `from` and `until` arguments remain legal.
+* `Identify.deletedRecord` and `Identify.earliestDatestamp` are no longer required. The provider reads both from the backend (`GET /info/repository`, oai-backend 1.8) and announces what the backend reports, so Identify cannot contradict the backend any more. The properties are a fallback for an older backend and for a repository without items; you can remove them.
+* A failed request to the backend is answered with HTTP 503 and a `Retry-After` header. Monitoring that looked for HTTP 500, or for an unexpected `noRecordsMatch`, has to look for 503.
 * `Identify.adminEmail` holds e-mail addresses. A leading `mailto:` is dropped with a warning; remove it from the configuration.
 * `Identify.repositoryIdentifier` and `FizRecordFactory.repositoryIdentifier` are one setting now. One of them is enough; if both are set, they must be equal. Prefer `Identify.repositoryIdentifier`.
 * Remove `Identify.description` if it was copied from the bundled `oaicat.properties`: it held the sample of a foreign repository (`lcoa1.loc.gov`). An `oai-identifier` description in this property is now ignored; the provider generates it from `Identify.repositoryIdentifier` and `Identify.sampleIdentifier`.
@@ -15,6 +18,8 @@ OAI-PMH 2.0 conformance fixes inside the provider (phase 1 of the conformance re
 
 ### Fixed
 
+* A backend that is down, rejects the API key or answers with an error is no longer reported as an empty result. `GetRecord`, `ListMetadataFormats`, `ListIdentifiers`, `ListRecords` and `ListSets` answered `idDoesNotExist`, `noRecordsMatch` or `badResumptionToken` in that case, which told a harvester that there was nothing to fetch. They now answer HTTP 503 with `Retry-After`, and a resumption token stays usable. Only a 404 for a single item still means that the item does not exist.
+* A resumption token whose position the backend rejects (HTTP 400, oai-backend 1.8) is answered with `badResumptionToken`.
 * The `request` element of a `badArgument` response holds the base URL only, without attributes.
 * Arguments are checked before the backend is queried. An illegal or repeated argument is answered with `badArgument` even if the query would return nothing.
 * The non-standard `renderHtml` parameter is no longer treated as an OAI-PMH argument and no longer appears in the `request` element.
