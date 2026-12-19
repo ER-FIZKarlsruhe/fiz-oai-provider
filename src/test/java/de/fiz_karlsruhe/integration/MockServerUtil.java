@@ -25,7 +25,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.mockserver.client.MockServerClient;
 import org.mockserver.client.initialize.ExpectationInitializer;
-import org.mockserver.configuration.ConfigurationProperties;
 import org.mockserver.model.Parameter;
 
 public class MockServerUtil  implements ExpectationInitializer {
@@ -37,6 +36,10 @@ public class MockServerUtil  implements ExpectationInitializer {
     logger.info("MockServer initializeExpectations");
     //ConfigurationProperties.forwardHttpProxy("proxy.fiz-karlsruhe.de:8888");
     
+    // First, because MockServer answers with the first matching expectation and some of the
+    // expectations below match any item or set request.
+    de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectations.register(mockServerClient);
+
     initGetSpecificFormat(mockServerClient);
     initGetAllFormats(mockServerClient);
     initGetAllCrosswalks(mockServerClient);
