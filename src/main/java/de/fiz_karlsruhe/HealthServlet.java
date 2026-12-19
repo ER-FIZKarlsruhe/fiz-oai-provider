@@ -33,8 +33,10 @@ import de.fiz_karlsruhe.model.Format;
  * Liveness only confirms the servlet container can serve a request; it never depends on the
  * backend, so a transient backend outage cannot trigger a pod restart. Readiness additionally
  * requires that OAIHandler finished initializing the AbstractCatalog and that its FormatRegistry
- * holds at least one format, which proves the backend has been reachable (at startup, or via the
- * periodic RefreshFormatRegistry) without this probe making its own backend call.
+ * holds the oai_dc format with its reserved namespace and schema. That proves the backend has
+ * been reachable (at startup, or via the periodic RefreshFormatRegistry) without this probe
+ * making its own backend call, and that the repository offers the one format every OAI-PMH
+ * repository must offer (OAI-PMH 2.5 and 3.4).
  */
 public class HealthServlet extends HttpServlet {
 
@@ -44,27 +46,50 @@ public class HealthServlet extends HttpServlet {
   public void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
     boolean readinessCheck = request.getServletPath().endsWith("/ready");
 
-    if (readinessCheck && !isReady(request.getServletContext())) {
-      response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Catalog not yet initialized");
-      return;
+    if (readinessCheck) {
+      String problem = findReadinessProblem(request.getServletContext());
+      if (problem != null) {
+        response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, problem);
+        return;
+      }
     }
 
     response.setContentType("text/plain;charset=UTF-8");
     response.getWriter().write("OK");
   }
 
-  private boolean isReady(ServletContext servletContext) {
+  /** The metadataPrefix, namespace and schema that OAI-PMH reserves for unqualified Dublin Core. */
+  static final String OAI_DC_PREFIX = "oai_dc";
+
+  static final String OAI_DC_NAMESPACE = "http://www.openarchives.org/OAI/2.0/oai_dc/";
+
+  static final String OAI_DC_SCHEMA = "http://www.openarchives.org/OAI/2.0/oai_dc.xsd";
+
+  /** @return why the provider is not ready, or null if it is */
+  private String findReadinessProblem(ServletContext servletContext) {
     Object catalogAttribute = servletContext.getAttribute("OAIHandler.catalog");
     if (!(catalogAttribute instanceof AbstractCatalog)) {
-      return false;
+      return "Catalog not yet initialized";
     }
 
     AbstractCatalog catalog = (AbstractCatalog) catalogAttribute;
     if (catalog.getRecordFactory() == null || catalog.getRecordFactory().getFormatRegistry() == null) {
-      return false;
+      return "Catalog not yet initialized";
     }
 
     List<Format> formats = catalog.getRecordFactory().getFormatRegistry().getFormats();
-    return formats != null && !formats.isEmpty();
+    if (formats == null || formats.isEmpty()) {
+      return "No metadata formats read from the backend yet";
+    }
+
+    for (Format format : formats) {
+      if (format != null && OAI_DC_PREFIX.equals(format.getMetadataPrefix())) {
+        if (OAI_DC_NAMESPACE.equals(format.getSchemaNamespace()) && OAI_DC_SCHEMA.equals(format.getSchemaLocation())) {
+          return null;
+        }
+        return "The format oai_dc must have the namespace " + OAI_DC_NAMESPACE + " and the schema " + OAI_DC_SCHEMA;
+      }
+    }
+    return "The backend has no format oai_dc";
   }
 }

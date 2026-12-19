@@ -96,6 +96,50 @@ public class FizRecordFactoryTest {
     assertEquals("oai:fiz-karlsruhe.de:10.0133/10000386", factory.getOAIIdentifier(item));
   }
 
+  /** C-15, oai-identifier guideline 2.1: characters outside the URI character set are escaped. */
+  @Test
+  public void getOAIIdentifierEscapesCharactersOutsideTheUriCharacterSet() {
+    Item item = new Item();
+    item.setIdentifier("a b#c<d>ä€\uD83D\uDE00%2F\"");
+
+    assertEquals("oai:fiz-karlsruhe.de:a%20b%23c%3Cd%3E%C3%A4%E2%82%AC%F0%9F%98%80%252F%22",
+        factory.getOAIIdentifier(item));
+  }
+
+  @Test
+  public void identifiersInTheUriCharacterSetStayAsTheyAre() {
+    String localIdentifier = "10.0133/abc-DEF_1.2!~*'();/?:@&=+$,";
+    Item item = new Item();
+    item.setIdentifier(localIdentifier);
+
+    assertEquals("oai:fiz-karlsruhe.de:" + localIdentifier, factory.getOAIIdentifier(item));
+    assertEquals(localIdentifier, factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:" + localIdentifier));
+  }
+
+  @Test
+  public void fromOAIIdentifierTurnsTheEscapedFormBack() {
+    for (String localIdentifier : new String[] { "a b#c<d>ä€\uD83D\uDE00%2F\"", "100%", "a+b c", "x%zz" }) {
+      Item item = new Item();
+      item.setIdentifier(localIdentifier);
+
+      assertEquals(localIdentifier, factory.fromOAIIdentifier(factory.getOAIIdentifier(item)));
+    }
+  }
+
+  /** Guideline 2.3: identifiers are equal only as identical strings. */
+  @Test
+  public void fromOAIIdentifierAcceptsOnlyTheFormThisRepositoryWrites() {
+    assertEquals("a b", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:a%20b"));
+
+    assertNull("unescaped space", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:a b"));
+    assertNull("unescaped non-ASCII", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:ä"));
+    assertNull("lowercase hex digits", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:%c3%a4"));
+    assertNull("needless escape", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:%41"));
+    assertNull("incomplete escape", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:a%2"));
+    assertNull("no hex digits", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:a%zz"));
+    assertNull("plus is not a space", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:a+b").equals("a b") ? "x" : null);
+  }
+
   @Test
   public void getLocalIdentifierReturnsRawItemIdentifier() {
     Item item = new Item();

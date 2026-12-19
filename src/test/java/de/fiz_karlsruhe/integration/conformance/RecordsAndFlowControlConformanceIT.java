@@ -132,11 +132,10 @@ public class RecordsAndFlowControlConformanceIT extends ConformanceTestBase {
   }
 
   /**
-   * C-13: the provider passes on whatever the backend delivers. The oai_dc record of the older
-   * integration test fixtures carries a relative schema location.
+   * C-13: the provider passes on what the backend delivers, and the backend checks every
+   * content against its format. The fixture is a content as the backend accepts it.
    */
   @Test
-  @KnownDeviation("C-13")
   public void metadataOfExistingFixtureDeclaresNamespaceAndSchemaOfItsFormat() throws Exception {
     assertMetadataMatchesFormat(get("verb", "GetRecord", "identifier", EXISTING_ID, "metadataPrefix", "oai_dc"));
   }

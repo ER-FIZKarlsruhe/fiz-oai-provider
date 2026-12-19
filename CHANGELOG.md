@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
-OAI-PMH 2.0 conformance fixes (phases 1 and 2 of the conformance report, findings C-01 to C-12, C-14). Use this version together with oai-backend 1.8.
+OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15). Use this version together with oai-backend 1.8.
 
 ### Upgrade notes
+
+* **Check the `oai_dc` format before the upgrade.** `GET /oai/health/ready` answers 503 unless the backend has a format `oai_dc` with the namespace `http://www.openarchives.org/OAI/2.0/oai_dc/` and the schema `http://www.openarchives.org/OAI/2.0/oai_dc.xsd`, exactly as written here (`http`, not `https`). With a Kubernetes readiness probe on this URL, a deployment whose format differs gets no traffic. The answer names the reason.
+* Local identifiers with characters outside the URI character set (a space, `#`, `<`, `"`, `%`, non-ASCII characters and others) are percent-escaped in the oai-identifier, for example `oai:example.org:a%20b`. These identifiers change for harvesters; a harvester that stored the old form sees the record under the new identifier. Identifiers such as DOIs and URNs are not affected.
 
 * The Identify configuration is checked at startup. The provider does not start if `Identify.repositoryName` or `Identify.adminEmail` is missing or illegal, or if `Identify.earliestDatestamp` or `Identify.deletedRecord` holds an illegal value. The log names every problem.
 * `AbstractCatalog.granularity` must be `YYYY-MM-DDThh:mm:ssZ` or be left out. The provider does not start with `YYYY-MM-DD`: the backend stores datestamps with seconds, and a repository that announces day granularity must not deliver them. A harvester that saw day granularity before sees the new value in the Identify response; day-only `from` and `until` arguments remain legal.
@@ -18,6 +21,7 @@ OAI-PMH 2.0 conformance fixes (phases 1 and 2 of the conformance report, finding
 
 ### Fixed
 
+* oai-identifiers follow the oai-identifier scheme for every local identifier (see Upgrade notes). `GetRecord` and `ListMetadataFormats` accept exactly the escaped form the repository writes and answer anything else with `idDoesNotExist`.
 * A backend that is down, rejects the API key or answers with an error is no longer reported as an empty result. `GetRecord`, `ListMetadataFormats`, `ListIdentifiers`, `ListRecords` and `ListSets` answered `idDoesNotExist`, `noRecordsMatch` or `badResumptionToken` in that case, which told a harvester that there was nothing to fetch. They now answer HTTP 503 with `Retry-After`, and a resumption token stays usable. Only a 404 for a single item still means that the item does not exist.
 * A resumption token whose position the backend rejects (HTTP 400, oai-backend 1.8) is answered with `badResumptionToken`.
 * The `request` element of a `badArgument` response holds the base URL only, without attributes.

@@ -16,6 +16,8 @@
 
 package de.fiz_karlsruhe;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.List;
@@ -143,7 +145,68 @@ public class FizRecordFactory extends RecordFactory {
       logger.debug("{} is no identifier of this repository", identifier);
       return null;
     }
-    return identifier.substring(prefix.length());
+    return unescapeLocalIdentifier(identifier.substring(prefix.length()));
+  }
+
+  /** The characters of a local identifier that the oai-identifier scheme allows unescaped. */
+  private static final String UNESCAPED_LOCAL_IDENTIFIER_CHARS = "-_.!~*'();/?:@&=+$,";
+
+  private static final char[] HEX = "0123456789ABCDEF".toCharArray();
+
+  /**
+   * Write a local identifier as the oai-identifier scheme demands it (guideline 2.1): every
+   * character outside the URI character set is percent-escaped, as its UTF-8 bytes with
+   * uppercase hex digits. The percent sign itself is escaped too, so that the escaped form
+   * can be turned back without ambiguity.
+   */
+  public static String escapeLocalIdentifier(String localIdentifier) {
+    StringBuilder sb = null;
+    for (int i = 0; i < localIdentifier.length(); i++) {
+      char c = localIdentifier.charAt(i);
+      boolean unescaped = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+          || UNESCAPED_LOCAL_IDENTIFIER_CHARS.indexOf(c) >= 0;
+      if (unescaped) {
+        if (sb != null) {
+          sb.append(c);
+        }
+        continue;
+      }
+      if (sb == null) {
+        sb = new StringBuilder(localIdentifier.length() + 16).append(localIdentifier, 0, i);
+      }
+      int codePoint = localIdentifier.codePointAt(i);
+      if (Character.isSupplementaryCodePoint(codePoint)) {
+        i++;
+      }
+      for (byte b : new String(Character.toChars(codePoint)).getBytes(StandardCharsets.UTF_8)) {
+        sb.append('%').append(HEX[(b >> 4) & 0xF]).append(HEX[b & 0xF]);
+      }
+    }
+    return sb == null ? localIdentifier : sb.toString();
+  }
+
+  /**
+   * Turn the local part of an oai-identifier back into the identifier of the backend.
+   * <p>
+   * Identifiers are equal only as identical strings (guideline 2.3). So only the exact form
+   * that {@link #escapeLocalIdentifier(String)} writes is accepted: an unescaped special
+   * character, lowercase hex digits or a needless escape such as %41 do not name a record of
+   * this repository.
+   *
+   * @return the local identifier, or null if the value is not in the form this repository writes
+   */
+  public static String unescapeLocalIdentifier(String escaped) {
+    if (escaped.indexOf('%') < 0) {
+      return escaped.equals(escapeLocalIdentifier(escaped)) ? escaped : null;
+    }
+    String localIdentifier;
+    try {
+      // URLDecoder would also turn '+' into a space
+      localIdentifier = URLDecoder.decode(escaped.replace("+", "%2B"), StandardCharsets.UTF_8);
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+    return escaped.equals(escapeLocalIdentifier(localIdentifier)) ? localIdentifier : null;
   }
 
   /**
@@ -159,7 +222,7 @@ public class FizRecordFactory extends RecordFactory {
       sb.append(repositoryIdentifier);
       sb.append(":");
     }
-    sb.append(getLocalIdentifier(nativeItem));
+    sb.append(escapeLocalIdentifier(getLocalIdentifier(nativeItem)));
     return sb.toString();
   }
 
