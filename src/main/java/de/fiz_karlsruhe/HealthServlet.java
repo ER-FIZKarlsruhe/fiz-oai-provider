@@ -18,11 +18,15 @@ package de.fiz_karlsruhe;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
 import de.fiz_karlsruhe.model.Format;
@@ -33,14 +37,22 @@ import de.fiz_karlsruhe.model.Format;
  * Liveness only confirms the servlet container can serve a request; it never depends on the
  * backend, so a transient backend outage cannot trigger a pod restart. Readiness additionally
  * requires that OAIHandler finished initializing the AbstractCatalog and that its FormatRegistry
- * holds the oai_dc format with its reserved namespace and schema. That proves the backend has
- * been reachable (at startup, or via the periodic RefreshFormatRegistry) without this probe
- * making its own backend call, and that the repository offers the one format every OAI-PMH
- * repository must offer (OAI-PMH 2.5 and 3.4).
+ * holds at least one format. That proves the backend has been reachable (at startup, or via the
+ * periodic RefreshFormatRegistry) without this probe making its own backend call.
+ *
+ * Every OAI-PMH repository must offer the format oai_dc with its reserved namespace and schema
+ * (OAI-PMH 2.5 and 3.4). A repository that does not is still ready, because it can answer
+ * harvesters as it did before; the readiness probe writes a warning to the log instead, once
+ * for each state it finds.
  */
 public class HealthServlet extends HttpServlet {
 
   private static final long serialVersionUID = 1L;
+
+  private static final Logger logger = LogManager.getLogger(HealthServlet.class);
+
+  /** The oai_dc warning that was logged last, so that a probe every few seconds does not repeat it. */
+  private static final AtomicReference<String> lastOaiDcWarning = new AtomicReference<>();
 
   @Override
   public void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -82,14 +94,31 @@ public class HealthServlet extends HttpServlet {
       return "No metadata formats read from the backend yet";
     }
 
+    warnOnce(findOaiDcProblem(formats));
+    return null;
+  }
+
+  /** @return what is wrong with the oai_dc format of the repository, or null if it is as OAI-PMH requires */
+  static String findOaiDcProblem(List<Format> formats) {
     for (Format format : formats) {
       if (format != null && OAI_DC_PREFIX.equals(format.getMetadataPrefix())) {
         if (OAI_DC_NAMESPACE.equals(format.getSchemaNamespace()) && OAI_DC_SCHEMA.equals(format.getSchemaLocation())) {
           return null;
         }
-        return "The format oai_dc must have the namespace " + OAI_DC_NAMESPACE + " and the schema " + OAI_DC_SCHEMA;
+        return "The format oai_dc has the namespace " + format.getSchemaNamespace() + " and the schema "
+            + format.getSchemaLocation() + ". OAI-PMH requires the namespace " + OAI_DC_NAMESPACE + " and the schema "
+            + OAI_DC_SCHEMA;
       }
     }
-    return "The backend has no format oai_dc";
+    return "The backend has no format oai_dc. OAI-PMH requires every repository to offer it";
+  }
+
+  private static void warnOnce(String problem) {
+    String previous = lastOaiDcWarning.getAndSet(problem);
+    if (problem != null && !problem.equals(previous)) {
+      logger.warn("{}. The repository is not OAI-PMH conformant until this is corrected in the backend.", problem);
+    } else if (problem == null && previous != null) {
+      logger.info("The format oai_dc now has the namespace and schema that OAI-PMH requires.");
+    }
   }
 }

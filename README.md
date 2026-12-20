@@ -158,12 +158,14 @@ The application exposes two endpoints intended for Kubernetes liveness/readiness
     backend, so a transient backend outage will not trigger a pod restart.
 - `GET /oai/health/ready`
   - Returns `200 OK` once the OAI catalog has finished initializing and its format registry holds
-    the format `oai_dc` (proof the backend has been reachable, and that the repository offers the
-    format OAI-PMH requires). The format must have the namespace
-    `http://www.openarchives.org/OAI/2.0/oai_dc/` and the schema
-    `http://www.openarchives.org/OAI/2.0/oai_dc.xsd`, exactly as written here. Returns
+    at least one format (proof the backend has been reachable). Returns
     `503 Service Unavailable` otherwise, with the reason in the answer, including while the
     application is shutting down.
+  - OAI-PMH requires every repository to offer the format `oai_dc` with the namespace
+    `http://www.openarchives.org/OAI/2.0/oai_dc/` and the schema
+    `http://www.openarchives.org/OAI/2.0/oai_dc.xsd`, exactly as written here. If the backend
+    has no such format, the provider is still ready, and the log holds a warning that starts
+    with "The backend has no format oai_dc" or "The format oai_dc has the namespace".
 
 Example Kubernetes probe configuration:
 

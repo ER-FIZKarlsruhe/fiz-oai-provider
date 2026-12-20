@@ -16,6 +16,9 @@
 
 package de.fiz_karlsruhe;
 
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -112,31 +115,49 @@ public class HealthServletTest {
     verify(writer).write("OK");
   }
 
-  /** OAI-PMH 2.5: every repository offers oai_dc. */
+  /**
+   * OAI-PMH 2.5 and 3.4 require oai_dc with its reserved namespace and schema. A repository
+   * without it is not conformant, but it stays ready: taking it out of service would be worse
+   * for harvesters than the deviation.
+   */
   @Test
-  public void readinessFailsWithoutAnOaiDcFormat() throws Exception {
-    assertNotReady(format("radar", "http://example.org/radar", "http://example.org/radar.xsd"),
-        "The backend has no format oai_dc");
+  public void readinessDoesNotDependOnTheOaiDcFormat() throws Exception {
+    assertReady(format("radar", "http://example.org/radar", "http://example.org/radar.xsd"));
+    assertReady(format("oai_dc", HealthServlet.OAI_DC_NAMESPACE, "https://www.openarchives.org/OAI/2.0/oai_dc.xsd"));
+    assertReady(format("oai_dc", "http://www.openarchives.org/OAI/2.0/oai_dc", HealthServlet.OAI_DC_SCHEMA));
+    assertReady(format("oai_dc", null, null));
   }
 
-  /** OAI-PMH 3.4: namespace and schema of oai_dc are fixed, https or a trailing slash make another URL. */
+  /** What the readiness probe writes to the log as a warning. */
   @Test
-  public void readinessFailsIfOaiDcDoesNotHaveTheReservedNamespaceAndSchema() throws Exception {
-    String expected = "The format oai_dc must have the namespace " + HealthServlet.OAI_DC_NAMESPACE
-        + " and the schema " + HealthServlet.OAI_DC_SCHEMA;
-    assertNotReady(format("oai_dc", HealthServlet.OAI_DC_NAMESPACE, "https://www.openarchives.org/OAI/2.0/oai_dc.xsd"),
-        expected);
-    assertNotReady(format("oai_dc", "http://www.openarchives.org/OAI/2.0/oai_dc", HealthServlet.OAI_DC_SCHEMA),
-        expected);
-    assertNotReady(format("oai_dc", null, null), expected);
+  public void aMissingOrDifferentOaiDcFormatIsReportedAsAProblem() {
+    assertNull(HealthServlet.findOaiDcProblem(Collections.singletonList(
+        format("oai_dc", HealthServlet.OAI_DC_NAMESPACE, HealthServlet.OAI_DC_SCHEMA))));
+
+    String missing = HealthServlet.findOaiDcProblem(Collections.singletonList(
+        format("radar", "http://example.org/radar", "http://example.org/radar.xsd")));
+    assertTrue(missing, missing.startsWith("The backend has no format oai_dc"));
+
+    // https or a missing trailing slash make another URL
+    String https = "https://www.openarchives.org/OAI/2.0/oai_dc.xsd";
+    String wrongSchema = HealthServlet.findOaiDcProblem(Collections.singletonList(
+        format("oai_dc", HealthServlet.OAI_DC_NAMESPACE, https)));
+    assertTrue(wrongSchema, wrongSchema.contains("the schema " + https + "."));
+    assertTrue(wrongSchema, wrongSchema.endsWith("the schema " + HealthServlet.OAI_DC_SCHEMA));
+
+    assertNotNull(HealthServlet.findOaiDcProblem(Collections.singletonList(
+        format("oai_dc", "http://www.openarchives.org/OAI/2.0/oai_dc", HealthServlet.OAI_DC_SCHEMA))));
+    assertNotNull(HealthServlet.findOaiDcProblem(Collections.singletonList(format("oai_dc", null, null))));
   }
 
-  private static void assertNotReady(Format format, String expectedMessage) throws Exception {
+  private static void assertReady(Format format) throws Exception {
     HttpServletRequest request = mock(HttpServletRequest.class);
     HttpServletResponse response = mock(HttpServletResponse.class);
     ServletContext servletContext = mock(ServletContext.class);
+    PrintWriter writer = mock(PrintWriter.class);
     when(request.getServletPath()).thenReturn("/health/ready");
     when(request.getServletContext()).thenReturn(servletContext);
+    when(response.getWriter()).thenReturn(writer);
 
     AbstractCatalog catalog = mock(AbstractCatalog.class);
     RecordFactory recordFactory = mock(RecordFactory.class);
@@ -147,7 +168,8 @@ public class HealthServletTest {
 
     new HealthServlet().doGet(request, response);
 
-    verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, expectedMessage);
+    verify(response, never()).sendError(anyInt(), anyString());
+    verify(writer).write("OK");
   }
 
   private static Format format(String metadataPrefix, String namespace, String schema) {
