@@ -19,6 +19,7 @@ package de.fiz_karlsruhe;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Properties;
@@ -268,7 +269,39 @@ public class FizRecordFactory extends RecordFactory {
    * @exception IllegalArgumentException Something is wrong with the argument.
    */
   public Iterator getSetSpecs(Object nativeItem) throws IllegalArgumentException {
-    return ((Item) nativeItem).getSets().iterator();
+    return mostSpecificSetSpecs(((Item) nativeItem).getSets()).iterator();
+  }
+
+  /**
+   * The setSpecs a header lists. The backend stores every ancestor of a set with the item
+   * (KIT, KIT:IMK, KIT:IMK:ABC), which it needs to answer set=KIT. A header names only the
+   * most specific sets; membership in the ancestors follows from the setSpec (OAI-PMH 2.6).
+   *
+   * @param setSpecs the setSpecs of an item as the backend delivers them, or null
+   * @return the setSpecs that are no ancestor of another one, in their original order
+   */
+  public static List<String> mostSpecificSetSpecs(List<String> setSpecs) {
+    List<String> result = new ArrayList<>();
+    if (setSpecs == null) {
+      return result;
+    }
+    for (String spec : setSpecs) {
+      if (spec == null || result.contains(spec)) {
+        continue;
+      }
+      String prefix = spec + ":";
+      boolean implied = false;
+      for (String other : setSpecs) {
+        if (other != null && other.startsWith(prefix)) {
+          implied = true;
+          break;
+        }
+      }
+      if (!implied) {
+        result.add(spec);
+      }
+    }
+    return result;
   }
 
   /**

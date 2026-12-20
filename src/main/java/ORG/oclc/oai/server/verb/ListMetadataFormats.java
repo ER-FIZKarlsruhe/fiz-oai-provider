@@ -57,9 +57,8 @@ public class ListMetadataFormats extends ServerVerb {
     String identifier = request.getParameter("identifier");
 
     String result = buildResponse(properties, request, validParamNames, false, () -> {
-      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-        throw new BadArgumentException();
-      }
+      throwArgumentErrors(findBadArguments(request, requiredParamNames.iterator(), validParamNames,
+          abstractCatalog), request, abstractCatalog, false);
       List<Format> formats;
       if (identifier == null || identifier.length() == 0) {
         // copy: the registry is refreshed from another thread

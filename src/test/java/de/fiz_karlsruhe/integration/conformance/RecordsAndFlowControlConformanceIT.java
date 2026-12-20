@@ -28,7 +28,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -164,16 +163,28 @@ public class RecordsAndFlowControlConformanceIT extends ConformanceTestBase {
       assertFalse(verb + ": the token of an incomplete list must not be empty",
           firstPage.text("//o:resumptionToken").isEmpty());
       assertEquals(Long.toString(PAGED_TOTAL), firstPage.text("//o:resumptionToken/@completeListSize"));
-      if (firstPage.count("//o:resumptionToken/@cursor") > 0) {
-        assertEquals("guidelines 5.5: the cursor of the first response is 0", "0",
-            firstPage.text("//o:resumptionToken/@cursor"));
-      }
-      if (firstPage.count("//o:resumptionToken/@expirationDate") > 0) {
-        String expirationDate = firstPage.text("//o:resumptionToken/@expirationDate");
-        assertTrue("expirationDate " + expirationDate, expirationDate.matches(UTC_SECONDS));
-        assertTrue("expirationDate " + expirationDate + " is in the past",
-            Instant.parse(expirationDate).isAfter(Instant.now()));
-      }
+      assertEquals("S-03, guidelines 5.5: the cursor of the first response is 0", "0",
+          firstPage.text("//o:resumptionToken/@cursor"));
+      assertEquals("S-02, guidelines 5.4: tokens do not expire, so there is no expirationDate", 0,
+          firstPage.count("//o:resumptionToken/@expirationDate"));
+    }
+  }
+
+  /**
+   * S-03, guidelines 5.5: a repository that gives completeListSize and cursor does so in every
+   * response of the list. The cursor counts the entries delivered before the response.
+   */
+  @Test
+  public void cursorCountsTheEntriesDeliveredBefore() throws Exception {
+    for (String verb : LIST_VERBS) {
+      OaiResponse firstPage = get("verb", verb, "metadataPrefix", "oai_dc", "set", SET_PAGED);
+      int onFirstPage = firstPage.count("//o:header");
+      OaiResponse lastPage = get("verb", verb, "resumptionToken", firstPage.text("//o:resumptionToken"));
+      assertSuccess(lastPage);
+      assertEquals(verb + ": cursor of the second response", Integer.toString(onFirstPage),
+          lastPage.text("//o:resumptionToken/@cursor"));
+      assertEquals(verb + ": completeListSize of the second response", Long.toString(PAGED_TOTAL),
+          lastPage.text("//o:resumptionToken/@completeListSize"));
     }
   }
 

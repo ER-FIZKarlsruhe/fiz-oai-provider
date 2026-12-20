@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15). Use this version together with oai-backend 1.8.
+OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15, and the recommendations S-01 to S-04 and S-07 of phase 4). Use this version together with oai-backend 1.8.
 
 ### Upgrade notes
 
@@ -17,6 +17,16 @@ OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings
 * Remove `Identify.description` if it was copied from the bundled `oaicat.properties`: it held the sample of a foreign repository (`lcoa1.loc.gov`). An `oai-identifier` description in this property is now ignored; the provider generates it from `Identify.repositoryIdentifier` and `Identify.sampleIdentifier`.
 * `OAIHandler.serviceUnavailable` only takes effect with the value `true`. Before, any value, including `false`, switched the provider off.
 * `AbstractCatalog.harvestable=false` and `OAIHandler.serviceUnavailable=true` are now answered with HTTP 503 and a `Retry-After` header (`OAIHandler.retryAfterSeconds`, default 600) instead of `badArgument` and a 503 without the header.
+* Record headers list only the most specific sets of a record: `KIT:IMK:ABC` instead of `KIT`, `KIT:IMK` and `KIT:IMK:ABC`. Membership in the parent sets follows from the setSpec, and `set=KIT` still selects the record. A harvester that reads set membership from the headers by exact comparison has to treat `KIT:IMK:ABC` as a member of `KIT`.
+* Remove `AbstractCatalog.secondsToLive`. The property is ignored with a warning: resumption tokens never expired, so the `expirationDate` attribute it produced is no longer sent.
+* A `badArgument` response can hold several `error` elements, one per problem, and their texts name the argument. A client that compares the error text, or expects exactly one `error` element, has to be adapted; the error codes are unchanged.
+
+### Changed
+
+* All argument errors of a request are reported, each with an `error` element of its own that names the argument: a missing, illegal or repeated argument, a value of illegal syntax, an illegal date. An unknown `metadataPrefix` is reported as `cannotDisseminateFormat` in the same response. Errors that need the backend (`idDoesNotExist`, `noRecordsMatch`) are only reported if the arguments are legal.
+* The `resumptionToken` element of `ListIdentifiers` and `ListRecords` carries the `cursor` attribute next to `completeListSize`, also on the empty token that completes the list. A harvest that was started with an earlier version continues without `cursor`.
+* The `resumptionToken` element has no `expirationDate` any more (see Upgrade notes).
+* Every OAI-PMH response carries `Vary: Accept-Encoding`, so that a cache or proxy in front of the provider does not hand a compressed response to a client that did not ask for one.
 
 ### Fixed
 

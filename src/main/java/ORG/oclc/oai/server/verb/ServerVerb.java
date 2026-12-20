@@ -17,14 +17,18 @@ import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -38,6 +42,7 @@ import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
 import ORG.oclc.oai.util.OAIUtil;
+import de.fiz_karlsruhe.FormatRegistry;
 import de.fiz_karlsruhe.OaiRuntimeException;
 
 /**
@@ -246,17 +251,51 @@ public abstract class ServerVerb {
      */
     protected static String[] getDateRange(HttpServletRequest request, AbstractCatalog catalog)
             throws BadArgumentException {
+        List<String> problems = new ArrayList<>();
+        String[] dateRange = getDateRange(request, catalog, problems);
+        if (dateRange == null) {
+            throw new BadArgumentException(problems, null);
+        }
+        return dateRange;
+    }
+
+    /**
+     * As getDateRange, but every problem is added to the given list instead of being thrown,
+     * so that it can be reported together with the other errors of the request.
+     *
+     * @return from at index 0, until at index 1, or null if a problem was added
+     */
+    protected static String[] getDateRange(HttpServletRequest request, AbstractCatalog catalog,
+            List<String> problems) {
         String from = emptyToNull(request.getParameter("from"));
         String until = emptyToNull(request.getParameter("until"));
+        String finestFrom = toFinest(catalog, "from", from, problems);
+        String finestUntil = toFinest(catalog, "until", until, problems);
+        if (finestFrom == null || finestUntil == null) {
+            return null;
+        }
         if (from != null && until != null && from.length() != until.length()) {
-            throw new BadArgumentException();
+            problems.add("The arguments 'from' and 'until' have different granularities.");
+            return null;
         }
-        from = catalog.toFinestFrom(from == null ? "0001-01-01" : from);
-        until = catalog.toFinestUntil(until == null ? "9999-12-31" : until);
-        if (from.compareTo(until) > 0) {
-            throw new BadArgumentException();
+        if (finestFrom.compareTo(finestUntil) > 0) {
+            problems.add("The 'from' date is later than the 'until' date.");
+            return null;
         }
-        return new String[] { from, until };
+        return new String[] { finestFrom, finestUntil };
+    }
+
+    private static String toFinest(AbstractCatalog catalog, String name, String value, List<String> problems) {
+        try {
+            if ("from".equals(name)) {
+                return catalog.toFinestFrom(value == null ? "0001-01-01" : value);
+            }
+            return catalog.toFinestUntil(value == null ? "9999-12-31" : value);
+        } catch (BadArgumentException e) {
+            problems.add("The value of the argument '" + name
+                    + "' is not a legal date (YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ).");
+            return null;
+        }
     }
 
     protected static String emptyToNull(String value) {
@@ -272,14 +311,10 @@ public abstract class ServerVerb {
      */
     protected static void appendResumptionToken(StringBuilder sb, Map resumptionMap, String oldResumptionToken) {
         if (resumptionMap != null) {
-            String expirationDate = (String) resumptionMap.get("expirationDate");
             String completeListSize = (String) resumptionMap.get("completeListSize");
             String cursor = (String) resumptionMap.get("cursor");
             String resumptionToken = (String) resumptionMap.get("resumptionToken");
             sb.append("<resumptionToken");
-            if (expirationDate != null) {
-                sb.append(" expirationDate=\"").append(expirationDate).append("\"");
-            }
             if (completeListSize != null) {
                 sb.append(" completeListSize=\"").append(completeListSize).append("\"");
             }
@@ -301,23 +336,43 @@ public abstract class ServerVerb {
             Iterator requiredParamNames,
             List validParamNames,
             AbstractCatalog catalog) {
+        return !findBadArguments(request, requiredParamNames, validParamNames, catalog).isEmpty();
+    }
+
+    /** Argument names that are echoed in an error text; any other name is client input we do not repeat. */
+    private static final Pattern ECHOABLE_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
+
+    /**
+     * Check the arguments of a request: required ones present, no unknown or repeated ones,
+     * every value of legal syntax. All problems are collected, because a repository should
+     * report all errors of a request (OAI-PMH 3.6).
+     *
+     * @return one plain-text sentence per problem; empty if the arguments are legal
+     */
+    protected static List<String> findBadArguments(HttpServletRequest request,
+            Iterator requiredParamNames,
+            List validParamNames,
+            AbstractCatalog catalog) {
+        Set<String> problems = new LinkedHashSet<>();
         while (requiredParamNames.hasNext()) {
             String name = (String)requiredParamNames.next();
             String value = request.getParameter(name);
             if (value == null || value.length() == 0) {
-                return true;
+                problems.add("The required argument '" + name + "' is missing or empty.");
             }
         }
         Enumeration params = request.getParameterNames();
-        while (params.hasMoreElements()) {
+        while (params != null && params.hasMoreElements()) {
             String name = (String)params.nextElement();
             String[] values = request.getParameterValues(name);
+            String argument = ECHOABLE_NAME.matcher(name).matches()
+                    ? "The argument '" + name + "'" : "An argument with an illegal name";
             if (!validParamNames.contains(name)) {
-              return true;
+                problems.add(argument + " is not allowed in this request.");
             } else if (values.length > 1) {
-              return true;
+                problems.add(argument + " is repeated.");
             } else if (values.length == 1 && !catalog.isValidParam(values[0])) {
-              return true;
+                problems.add(illegalSyntax(name));
             }
         }
         String identifier = request.getParameter("identifier");
@@ -328,9 +383,46 @@ public abstract class ServerVerb {
             }
         } catch (Exception e) {
             LOGGER.debug(e.getMessage(), e);
-            return true;
+            problems.add(illegalSyntax("identifier"));
         }
-        return false;
+        return new ArrayList<>(problems);
+    }
+
+    private static String illegalSyntax(String name) {
+        return "The value of the argument '" + name + "' has an illegal syntax.";
+    }
+
+    /**
+     * Report the argument errors of a request, all of them in one response. An unknown
+     * metadataPrefix is an error that can be told without asking the database, so it is
+     * reported together with the illegal arguments.
+     *
+     * @param problems the problems found so far, see findBadArguments and getDateRange
+     * @param checkMetadataPrefix whether the request has a metadataPrefix argument to check
+     * @exception BadArgumentException there is at least one problem
+     * @exception CannotDisseminateFormatException the only error is an unknown metadataPrefix
+     */
+    protected static void throwArgumentErrors(List<String> problems, HttpServletRequest request,
+            AbstractCatalog catalog, boolean checkMetadataPrefix)
+            throws BadArgumentException, CannotDisseminateFormatException {
+        CannotDisseminateFormatException unknownFormat = null;
+        if (checkMetadataPrefix) {
+            String metadataPrefix = request.getParameter("metadataPrefix");
+            String[] values = request.getParameterValues("metadataPrefix");
+            boolean repeated = values != null && values.length > 1;
+            FormatRegistry formats = catalog.getFormatRegistry();
+            if (metadataPrefix != null && !metadataPrefix.isEmpty() && !repeated
+                    && catalog.isValidParam(metadataPrefix)
+                    && formats != null && !formats.containsValue(metadataPrefix)) {
+                unknownFormat = new CannotDisseminateFormatException(metadataPrefix);
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new BadArgumentException(problems, unknownFormat);
+        }
+        if (unknownFormat != null) {
+            throw unknownFormat;
+        }
     }
 
     /**

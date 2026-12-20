@@ -247,10 +247,11 @@ public class FizOAICatalog extends AbstractCatalog {
       resumptionToken.setRows(maxListSize);
       resumptionToken.setTotal(result.getTotal());
       resumptionToken.setMetadataPrefix(metadataPrefix);
+      resumptionToken.setCursor((long) headers.size());
 
       try {
         listIdentifiersMap.put("resumptionMap",
-            getResumptionMap(resumptionToken.getToken(), (int) result.getTotal(), -1));
+            getResumptionMap(resumptionToken.getToken(), (int) result.getTotal(), 0));
       } catch (BadResumptionTokenException e) {
         logger.error(e.getMessage(), e);
         throw new OAIInternalServerError("An error occured while creating the ResumptionToken");
@@ -312,11 +313,8 @@ public class FizOAICatalog extends AbstractCatalog {
       throw backendUnavailable(e);
     }
 
-    if (StringUtils.isNotBlank(result.getSearchMark())) {
-      restoken.setSearchMark(result.getSearchMark());
-
-      listIdentifiersMap.put("resumptionMap", getResumptionMap(restoken.toString(), (int) result.getTotal(), -1));
-    }
+    listIdentifiersMap.put("resumptionMap", nextFlowControl(restoken, result,
+        StringUtils.isNotBlank(result.getSearchMark()), headers.size()));
 
     listIdentifiersMap.put("headers", headers.iterator());
     listIdentifiersMap.put("identifiers", identifiers.iterator());
@@ -352,7 +350,7 @@ public class FizOAICatalog extends AbstractCatalog {
    * @return an Iterator containing the list of setSpec values for this nativeItem
    */
   private Iterator<String> getSetSpecs(Object nativeItem) throws IllegalArgumentException {
-    return ((Item) nativeItem).getSets().iterator();
+    return FizRecordFactory.mostSpecificSetSpecs(((Item) nativeItem).getSets()).iterator();
   }
 
   /**
@@ -423,8 +421,9 @@ public class FizOAICatalog extends AbstractCatalog {
       resumptionToken.setTotal(result.getTotal());
       resumptionToken.setRows(result.getSize());
       resumptionToken.setMetadataPrefix(metadataPrefix);
+      resumptionToken.setCursor((long) records.size());
 
-      listRecordsMap.put("resumptionMap", getResumptionMap(resumptionToken.toString(), (int) result.getTotal(), -1));
+      listRecordsMap.put("resumptionMap", getResumptionMap(resumptionToken.toString(), (int) result.getTotal(), 0));
     }
 
     listRecordsMap.put("records", records.iterator());
@@ -483,16 +482,37 @@ public class FizOAICatalog extends AbstractCatalog {
     }
 
 
-    if (result.getTotal() > maxListSize && StringUtils.isNotBlank(result.getSearchMark())) {
-      token.setSearchMark(result.getSearchMark());
-      listRecordsMap.put("resumptionMap",
-          getResumptionMap(token.toString(), (int) result.getTotal(), -1));
-    }
+    listRecordsMap.put("resumptionMap", nextFlowControl(token, result,
+        result.getTotal() > maxListSize && StringUtils.isNotBlank(result.getSearchMark()), records.size()));
 
     listRecordsMap.put("records", records.iterator());
     return listRecordsMap;
   }
 
+
+  /**
+   * The resumptionToken element of a resumed list: the token for the next page, or an empty
+   * element on the page that completes the list. Both carry completeListSize and, if the
+   * token of the request knew its position, the cursor (implementation guidelines 5.5).
+   *
+   * @param token the token of the request; it is advanced to the next page
+   * @param result the page the backend returned
+   * @param hasMore whether a further page follows
+   * @param delivered the number of entries in this response
+   */
+  private static Map nextFlowControl(ResumptionToken token, SearchResult<Item> result, boolean hasMore,
+      int delivered) {
+    Long cursor = token.getCursor();
+    String nextToken = null;
+    if (hasMore) {
+      token.setSearchMark(result.getSearchMark());
+      if (cursor != null) {
+        token.setCursor(cursor + delivered);
+      }
+      nextToken = token.toString();
+    }
+    return getFlowControlMap(nextToken, result.getTotal(), cursor == null ? -1 : cursor);
+  }
 
   /**
    * Parse a resumption token of ListIdentifiers or ListRecords. The token is readable text a

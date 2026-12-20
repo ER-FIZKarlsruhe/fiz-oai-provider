@@ -54,9 +54,8 @@ public class ListSets extends ServerVerb {
         String oldResumptionToken = request.getParameter("resumptionToken");
 
         String result = buildResponse(properties, request, validParamNames, false, () -> {
-            if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-                throw new BadArgumentException();
-            }
+            throwArgumentErrors(findBadArguments(request, requiredParamNames.iterator(), validParamNames,
+                abstractCatalog), request, abstractCatalog, false);
             Map listSetsMap = oldResumptionToken == null
                     ? abstractCatalog.listSets()
                     : abstractCatalog.listSets(oldResumptionToken);

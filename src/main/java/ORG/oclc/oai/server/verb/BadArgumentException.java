@@ -15,13 +15,44 @@ package ORG.oclc.oai.server.verb;
  *
  * @author Jeffrey A. Young, OCLC Online Computer Library Center
  */
+import java.util.List;
+
+import ORG.oclc.oai.util.OAIUtil;
+
 public class BadArgumentException extends Exception {
-    /**
-     * 
-     */
     private static final long serialVersionUID = 1L;
 
+    private static final String GENERAL = "The request includes illegal arguments, is missing required"
+            + " arguments, includes a repeated argument, or values for arguments have an illegal syntax.";
+
     public BadArgumentException() {
-	super("<error code=\"badArgument\">The request includes illegal arguments, is missing required arguments, includes a repeated argument, or values for arguments have an illegal syntax.</error>");
+        super(error(GENERAL));
+    }
+
+    /**
+     * Report every problem of the arguments with an error element of its own (OAI-PMH 3.6:
+     * a repository should report all errors of a request).
+     *
+     * @param reasons one plain-text sentence per problem
+     * @param furtherError another OAI error of the same request, e.g. cannotDisseminateFormat,
+     * or null
+     */
+    public BadArgumentException(List<String> reasons, Exception furtherError) {
+        super(errors(reasons) + (furtherError == null ? "" : furtherError.getMessage()));
+    }
+
+    private static String errors(List<String> reasons) {
+        if (reasons == null || reasons.isEmpty()) {
+            return error(GENERAL);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String reason : reasons) {
+            sb.append(error(reason));
+        }
+        return sb.toString();
+    }
+
+    private static String error(String text) {
+        return "<error code=\"badArgument\">" + OAIUtil.xmlEncode(text) + "</error>";
     }
 }

@@ -164,9 +164,16 @@ public class HttpAndEnvelopeConformanceIT extends ConformanceTestBase {
 
   /** S-07 (HTTP, not OAI-PMH): a response that depends on Accept-Encoding has to say so. */
   @Test
-  @KnownDeviation("S-07")
   public void compressedResponseCarriesVaryHeader() throws Exception {
     OaiResponse response = get(Map.of("Accept-Encoding", "gzip"), "verb", "Identify");
+    assertTrue("Vary header is " + response.header("Vary").orElse("missing"),
+        response.header("Vary").orElse("").toLowerCase().contains("accept-encoding"));
+  }
+
+  /** S-07: the uncompressed variant is the one a cache must not hand to everybody either. */
+  @Test
+  public void uncompressedResponseCarriesVaryHeader() throws Exception {
+    OaiResponse response = get("verb", "Identify");
     assertTrue("Vary header is " + response.header("Vary").orElse("missing"),
         response.header("Vary").orElse("").toLowerCase().contains("accept-encoding"));
   }

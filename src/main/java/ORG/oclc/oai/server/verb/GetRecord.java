@@ -69,12 +69,8 @@ public class GetRecord extends ServerVerb {
     LOGGER.info("GetRecord.constructGetRecord: metadataPrefix={}", metadataPrefix);
 
     String result = buildResponse(properties, request, validParamNames, true, () -> {
-      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-        throw new BadArgumentException();
-      }
-      if (!abstractCatalog.getFormatRegistry().containsValue(metadataPrefix)) {
-        throw new CannotDisseminateFormatException(metadataPrefix);
-      }
+      throwArgumentErrors(findBadArguments(request, requiredParamNames.iterator(), validParamNames,
+          abstractCatalog), request, abstractCatalog, true);
       String record = abstractCatalog.getRecord(identifier, metadataPrefix);
       if (record == null) {
         throw new IdDoesNotExistException(identifier);

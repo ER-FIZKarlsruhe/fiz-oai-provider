@@ -240,4 +240,47 @@ public class ServerVerbTest {
   private static Enumeration enumerationOf(String... values) {
     return Collections.enumeration(Arrays.asList(values));
   }
+
+  @Test
+  public void findBadArgumentsReportsEveryProblem() {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getParameter("metadataPrefix")).thenReturn(null);
+    when(request.getParameterNames()).thenReturn(enumerationOf("foo", "set", "from", "<x>"));
+    when(request.getParameterValues("foo")).thenReturn(new String[] { "bar" });
+    when(request.getParameterValues("set")).thenReturn(new String[] { "a", "b" });
+    when(request.getParameterValues("from")).thenReturn(new String[] { "bad value" });
+    when(request.getParameterValues("<x>")).thenReturn(new String[] { "1" });
+    AbstractCatalog catalog = mock(AbstractCatalog.class);
+    when(catalog.isValidParam("bad value")).thenReturn(false);
+
+    List<String> problems = ServerVerb.findBadArguments(request,
+        Collections.singletonList("metadataPrefix").iterator(), Arrays.asList("metadataPrefix", "set", "from"),
+        catalog);
+
+    assertEquals(Arrays.asList(
+        "The required argument 'metadataPrefix' is missing or empty.",
+        "The argument 'foo' is not allowed in this request.",
+        "The argument 'set' is repeated.",
+        "The value of the argument 'from' has an illegal syntax.",
+        "An argument with an illegal name is not allowed in this request."), problems);
+  }
+
+  @Test
+  public void badArgumentExceptionWritesOneErrorElementPerProblem() {
+    String message = new BadArgumentException(Arrays.asList("first <problem>", "second"),
+        new CannotDisseminateFormatException("x")).getMessage();
+
+    assertEquals("<error code=\"badArgument\">first &lt;problem&gt;</error>"
+        + "<error code=\"badArgument\">second</error>"
+        + new CannotDisseminateFormatException("x").getMessage(), message);
+  }
+
+  @Test
+  public void appendResumptionTokenWritesAttributesOnTheEmptyTokenOfTheLastPage() {
+    StringBuilder sb = new StringBuilder();
+
+    ServerVerb.appendResumptionToken(sb, AbstractCatalog.getFlowControlMap(null, 150, 100), "old");
+
+    assertEquals("<resumptionToken completeListSize=\"150\" cursor=\"100\"></resumptionToken>", sb.toString());
+  }
 }

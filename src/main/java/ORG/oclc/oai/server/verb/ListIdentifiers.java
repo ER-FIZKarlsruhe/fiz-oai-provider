@@ -14,6 +14,7 @@ package ORG.oclc.oai.server.verb;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
@@ -83,20 +84,17 @@ public class ListIdentifiers extends ServerVerb {
 
     String result = buildResponse(properties, request, validParamNames, false, () -> {
       // all arguments are checked before the backend is asked, so that an illegal argument
-      // is reported whatever the query would return
-      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-        throw new BadArgumentException();
-      }
+      // is reported whatever the query would return, and all errors are reported together
+      List<String> problems = findBadArguments(request, requiredParamNames.iterator(), validParamNames,
+          abstractCatalog);
+      String[] dateRange = oldResumptionToken == null ? getDateRange(request, abstractCatalog, problems) : null;
+      throwArgumentErrors(problems, request, abstractCatalog, oldResumptionToken == null);
       Map resultMap;
       if (oldResumptionToken == null) {
         String metadataPrefix = request.getParameter("metadataPrefix");
-        String[] dateRange = getDateRange(request, abstractCatalog);
         String set = emptyToNull(request.getParameter("set"));
         if (set != null && urlEncodeSetSpec) {
           set = set.replace(' ', '+');
-        }
-        if (!abstractCatalog.getFormatRegistry().containsValue(metadataPrefix)) {
-          throw new CannotDisseminateFormatException(metadataPrefix);
         }
         resultMap = abstractCatalog.listIdentifiers(dateRange[0], dateRange[1], set, metadataPrefix);
       } else {

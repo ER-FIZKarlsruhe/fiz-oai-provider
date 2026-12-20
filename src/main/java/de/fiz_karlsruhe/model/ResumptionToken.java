@@ -32,7 +32,7 @@ public class ResumptionToken {
   final static Logger logger = LogManager.getLogger(ResumptionToken.class);
 
   enum ResumptionTokenParameters {
-    METADATAPREFIX, FROM, UNTIL, SET, SEARCHMARK, ROWS, TOTAL
+    METADATAPREFIX, FROM, UNTIL, SET, SEARCHMARK, ROWS, TOTAL, CURSOR
   }
 
   private String metadataPrefix;
@@ -42,6 +42,8 @@ public class ResumptionToken {
   private Integer rows;
   private Long total;
   private String searchMark;
+  /** The number of entries delivered before the page this token asks for; null if unknown. */
+  private Long cursor;
 
   public ResumptionToken() {
   }
@@ -95,6 +97,7 @@ public class ResumptionToken {
       case "searchMark" -> this.searchMark = value;
       case "rows" -> this.rows = Integer.valueOf(value);
       case "total" -> this.total = Long.valueOf(value);
+      case "cursor" -> this.cursor = Long.valueOf(value);
       default -> logger.debug("Ignoring resumption token parameter {}", key);
     }
   }
@@ -155,6 +158,18 @@ public class ResumptionToken {
     this.total = total;
   }
 
+  /**
+   * The number of entries delivered before the page this token asks for. Null for a token
+   * without this field, as written by a version before 1.8.
+   */
+  public Long getCursor() {
+    return cursor;
+  }
+
+  public void setCursor(Long cursor) {
+    this.cursor = cursor;
+  }
+
   public String getToken() throws BadResumptionTokenException {
     validate();
 
@@ -183,6 +198,10 @@ public class ResumptionToken {
       tokenSb.append("@@metadataPrefix=" + metadataPrefix);
     }
 
+    if (cursor != null) {
+      tokenSb.append("@@cursor=" + cursor);
+    }
+
     return tokenSb.toString();
   }
 
@@ -199,6 +218,11 @@ public class ResumptionToken {
 
     if (rows <= 0 || total < 0) {
       logger.error("rows and total must have positive values");
+      throw new BadResumptionTokenException();
+    }
+
+    if (cursor != null && cursor < 0) {
+      logger.error("cursor must not be negative");
       throw new BadResumptionTokenException();
     }
 

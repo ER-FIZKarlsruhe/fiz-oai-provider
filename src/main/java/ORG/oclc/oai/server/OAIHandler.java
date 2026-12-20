@@ -654,6 +654,9 @@ public class OAIHandler extends HttpServlet {
         Writer out;
         String encodings = request.getHeader("Accept-Encoding");
         LOGGER.debug("encodings={}", encodings);
+        // the body depends on Accept-Encoding whichever coding is chosen, so a cache between
+        // harvester and provider must not hand a compressed answer to a client that asked for none
+        response.addHeader("Vary", "Accept-Encoding");
 
         if (isEncodingAcceptable(encodings, "gzip")) {
             response.setHeader("Content-Encoding", "gzip");

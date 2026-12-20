@@ -56,9 +56,8 @@ public class Identify extends ServerVerb {
     Properties properties = (Properties) context.get("OAIHandler.properties");
 
     String result = buildResponse(properties, request, validParamNames, false, () -> {
-      if (hasBadArguments(request, requiredParamNames.iterator(), validParamNames, abstractCatalog)) {
-        throw new BadArgumentException();
-      }
+      throwArgumentErrors(findBadArguments(request, requiredParamNames.iterator(), validParamNames,
+          abstractCatalog), request, abstractCatalog, false);
       // checked once at startup by OAIHandler; read here only if the verb is used without it
       IdentifyProperties identify = context.get("OAIHandler.identify") instanceof IdentifyProperties checked
           ? checked : IdentifyProperties.from(properties);

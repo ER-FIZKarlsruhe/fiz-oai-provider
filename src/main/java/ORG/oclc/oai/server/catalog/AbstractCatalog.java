@@ -18,7 +18,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -39,7 +38,6 @@ import ORG.oclc.oai.server.verb.NoItemsMatchException;
 import ORG.oclc.oai.server.verb.NoMetadataFormatsException;
 import ORG.oclc.oai.server.verb.NoSetHierarchyException;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
-import ORG.oclc.oai.server.verb.ServerVerb;
 import de.fiz_karlsruhe.FormatRegistry;
 import de.fiz_karlsruhe.model.RepositoryInfo;
 
@@ -64,11 +62,6 @@ public abstract class AbstractCatalog {
      * is this repository harvestable?
      */
     private boolean harvestable = true;
-
-    /**
-     * optional property to limit the life of resumptionTokens (<0 indicates no limit)
-     **/
-    private int millisecondsToLive = -1;
 
     /**
      * Index into VALID_GRANULARITIES
@@ -118,11 +111,6 @@ public abstract class AbstractCatalog {
      * @return true if harvestable, false otherwise.
      */
     public boolean isHarvestable() { return harvestable; }
-
-    /**
-     * get the optional millisecondsToLive property (<0 indicates no limit)
-     **/
-    public int getMillisecondsToLive() { return millisecondsToLive; }
 
     public void setRecordFactory(RecordFactory recordFactory) {
         this.recordFactory = recordFactory;
@@ -302,10 +290,11 @@ public abstract class AbstractCatalog {
             if ("false".equals(harvestable)) {
                 oaiCatalog.harvestable = false;
             }
-            String secondsToLive =
-                properties.getProperty("AbstractCatalog.secondsToLive");
-            if (secondsToLive != null) {
-                oaiCatalog.millisecondsToLive = Integer.parseInt(secondsToLive) * 1000;
+            if (properties.getProperty("AbstractCatalog.secondsToLive") != null) {
+                // resumption tokens are stateless and never expire, so no expirationDate is
+                // announced (implementation guidelines 5.4)
+                LOGGER.warn("AbstractCatalog.secondsToLive is ignored: resumption tokens do not expire."
+                        + " Remove the property.");
             }
             String granularity = resolveGranularity(properties);
             oaiCatalog.supportedGranularityOffset = VALID_GRANULARITIES[1].equals(granularity) ? 1 : 0;
@@ -524,21 +513,34 @@ public abstract class AbstractCatalog {
         return getResumptionMap(resumptionToken, -1, -1);
     }
 
+    /**
+     * The resumptionToken element of a list response. No expirationDate is given, because the
+     * tokens do not expire (implementation guidelines 5.4).
+     *
+     * @param resumptionToken the token for the next request, or null
+     * @param completeListSize the size of the complete list, or a negative value if unknown
+     * @param cursor the number of entries delivered before this response, or a negative value
+     * if unknown
+     * @return the token and its attributes, or null if there is no token
+     */
     public Map getResumptionMap(String resumptionToken, int completeListSize, int cursor) {
-        Map resumptionMap = null;
+        return resumptionToken == null ? null : getFlowControlMap(resumptionToken, completeListSize, cursor);
+    }
+
+    /**
+     * As getResumptionMap, but also for the response that completes a list: without a token
+     * the element is empty and still carries completeListSize and cursor (OAI-PMH 3.5).
+     */
+    public static Map getFlowControlMap(String resumptionToken, long completeListSize, long cursor) {
+        Map resumptionMap = new HashMap();
         if (resumptionToken != null) {
-            resumptionMap = new HashMap();
             resumptionMap.put("resumptionToken", resumptionToken);
-            if (millisecondsToLive > 0) {
-                Date then = new Date((new Date()).getTime() + millisecondsToLive);
-                resumptionMap.put("expirationDate", ServerVerb.createResponseDate(then));
-            }
-            if (completeListSize >= 0) {
-                resumptionMap.put("completeListSize", Integer.toString(completeListSize));
-            }
-            if (cursor >= 0) {
-                resumptionMap.put("cursor", Integer.toString(cursor));
-            }
+        }
+        if (completeListSize >= 0) {
+            resumptionMap.put("completeListSize", Long.toString(completeListSize));
+        }
+        if (cursor >= 0) {
+            resumptionMap.put("cursor", Long.toString(cursor));
         }
         return resumptionMap;
     }

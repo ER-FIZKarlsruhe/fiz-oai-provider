@@ -57,11 +57,6 @@ Below are detailed descriptions of configuration settings available via `oaicat.
   ```properties
   AbstractCatalog.recordFactoryClassName=de.fiz_karlsruhe.FizRecordFactory
   ```
-- `AbstractCatalog.secondsToLive`
-  - Cache lifetime (in seconds) for responses.
-  ```properties
-  AbstractCatalog.secondsToLive=3600
-  ```
 - `AbstractCatalog.granularity`
   - Optional. Granularity of the datestamps, announced in the Identify response. The only
     supported value is `YYYY-MM-DDThh:mm:ssZ`, because the backend stores datestamps with

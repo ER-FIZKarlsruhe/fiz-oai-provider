@@ -292,4 +292,36 @@ public class ResumptionTokenTest {
     new ResumptionToken("ROWS=50@@searchMark=abc@@total=1");
   }
 
+  @Test
+  public void cursorSurvivesTheRoundTrip() throws Exception {
+    ResumptionToken token = new ResumptionToken();
+    token.setSearchMark("abc");
+    token.setRows(100);
+    token.setTotal(250L);
+    token.setMetadataPrefix("oai_dc");
+    token.setCursor(100L);
+
+    ResumptionToken parsed = new ResumptionToken(token.getToken());
+
+    assertEquals(Long.valueOf(100), parsed.getCursor());
+  }
+
+  /** A token of a version before 1.8 has no cursor; it stays usable. */
+  @Test
+  public void tokenWithoutCursorIsValid() throws Exception {
+    ResumptionToken parsed = new ResumptionToken("rows=100@@searchMark=abc@@total=250@@metadataPrefix=oai_dc");
+
+    Assert.assertNull(parsed.getCursor());
+    assertEquals("rows=100@@searchMark=abc@@total=250@@metadataPrefix=oai_dc", parsed.getToken());
+  }
+
+  @Test(expected = BadResumptionTokenException.class)
+  public void negativeCursorIsRejected() throws Exception {
+    new ResumptionToken("rows=100@@searchMark=abc@@total=250@@metadataPrefix=oai_dc@@cursor=-1");
+  }
+
+  @Test(expected = BadResumptionTokenException.class)
+  public void nonNumericCursorIsRejected() throws Exception {
+    new ResumptionToken("rows=100@@searchMark=abc@@total=250@@metadataPrefix=oai_dc@@cursor=x");
+  }
 }

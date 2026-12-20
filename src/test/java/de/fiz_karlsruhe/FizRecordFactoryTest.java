@@ -159,12 +159,12 @@ public class FizRecordFactoryTest {
   @Test
   public void getSetSpecsReturnsItemSets() {
     Item item = new Item();
-    item.setSets(Arrays.asList("institution", "institution:hannover"));
+    item.setSets(Arrays.asList("institution:hannover", "fiz"));
 
     Iterator setSpecs = factory.getSetSpecs(item);
 
-    assertEquals("institution", setSpecs.next());
     assertEquals("institution:hannover", setSpecs.next());
+    assertEquals("fiz", setSpecs.next());
     assertFalse(setSpecs.hasNext());
   }
 
@@ -192,5 +192,41 @@ public class FizRecordFactoryTest {
   @Test
   public void quickCreateAlwaysDefersToDefaultCreateLogic() {
     assertNull(factory.quickCreate(new Item(), "schema", "oai_dc"));
+  }
+
+  @Test
+  public void headerListsOnlyTheMostSpecificSetSpecs() {
+    assertEquals(Arrays.asList("KIT:IMK:ABC", "FIZ"),
+        FizRecordFactory.mostSpecificSetSpecs(Arrays.asList("KIT", "KIT:IMK", "KIT:IMK:ABC", "FIZ")));
+  }
+
+  @Test
+  public void setSpecsOfDifferentBranchesAreAllKept() {
+    assertEquals(Arrays.asList("KIT:IMK", "KIT:SCC"),
+        FizRecordFactory.mostSpecificSetSpecs(Arrays.asList("KIT", "KIT:IMK", "KIT:SCC")));
+  }
+
+  @Test
+  public void aSetSpecThatOnlySharesItsFirstCharactersIsNoAncestor() {
+    assertEquals(Arrays.asList("KIT", "KITX:IMK"),
+        FizRecordFactory.mostSpecificSetSpecs(Arrays.asList("KIT", "KITX:IMK")));
+  }
+
+  @Test
+  public void mostSpecificSetSpecsCopesWithNullAndDuplicates() {
+    assertTrue(FizRecordFactory.mostSpecificSetSpecs(null).isEmpty());
+    assertEquals(Arrays.asList("A:B"),
+        FizRecordFactory.mostSpecificSetSpecs(Arrays.asList("A", null, "A:B", "A:B")));
+  }
+
+  @Test
+  public void getSetSpecsReturnsOnlyTheMostSpecificSetSpecs() {
+    Item item = new Item();
+    item.setSets(Arrays.asList("KIT", "KIT:IMK"));
+
+    Iterator setSpecs = factory.getSetSpecs(item);
+
+    assertEquals("KIT:IMK", setSpecs.next());
+    assertFalse(setSpecs.hasNext());
   }
 }

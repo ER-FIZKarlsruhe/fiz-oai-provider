@@ -20,7 +20,10 @@ import static de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectatio
 import static de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectations.ITEM_RADAR_ONLY;
 import static de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectations.ITEM_UNKNOWN;
 import static de.fiz_karlsruhe.integration.conformance.ConformanceMockExpectations.SET_EMPTY;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+
+import java.util.List;
 
 import org.junit.Test;
 
@@ -225,6 +228,43 @@ public class ArgumentAndErrorConformanceIT extends ConformanceTestBase {
   @Test
   public void exclusiveResumptionTokenBadArgumentHasBareRequestElement() throws Exception {
     assertBareRequestElement(get("verb", "ListRecords", "resumptionToken", "anyToken", "metadataPrefix", "oai_dc"));
+  }
+
+  // ---- several errors in one request (3.6, guidelines 8) ----
+
+  /** S-01: every problem of the arguments is reported with an error element of its own. */
+  @Test
+  public void everyArgumentProblemIsReported() throws Exception {
+    for (String verb : LIST_VERBS) {
+      OaiResponse response = get("verb", verb, "foo", "bar", "from", "2023-13-45", "until", "yesterday");
+      assertOaiError(response, "badArgument");
+      // missing metadataPrefix, illegal argument foo, illegal from, illegal until
+      assertEquals(response.body(), List.of("badArgument", "badArgument", "badArgument", "badArgument"),
+          response.errorCodes());
+      assertBareRequestElement(response);
+    }
+  }
+
+  /** S-01: errors of different kinds are reported together; the request element stays bare. */
+  @Test
+  public void illegalArgumentAndUnknownFormatAreBothReported() throws Exception {
+    OaiResponse getRecord = get("verb", "GetRecord", "identifier", EXISTING_ID, "metadataPrefix", "no_such_format",
+        "foo", "bar");
+    assertOaiError(getRecord, "badArgument");
+    assertEquals(getRecord.body(), List.of("badArgument", "cannotDisseminateFormat"), getRecord.errorCodes());
+    assertBareRequestElement(getRecord);
+    for (String verb : LIST_VERBS) {
+      OaiResponse response = get("verb", verb, "metadataPrefix", "no_such_format", "from", "2023-02-30");
+      assertEquals(response.body(), List.of("badArgument", "cannotDisseminateFormat"), response.errorCodes());
+      assertBareRequestElement(response);
+    }
+  }
+
+  /** A single problem still gives a single error. */
+  @Test
+  public void oneProblemGivesOneError() throws Exception {
+    OaiResponse response = get("verb", "Identify", "metadataPrefix", "oai_dc");
+    assertEquals(response.body(), List.of("badArgument"), response.errorCodes());
   }
 
   // ---- cannotDisseminateFormat (4.1, 4.3, 4.5) ----
