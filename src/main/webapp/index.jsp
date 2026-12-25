@@ -4,7 +4,7 @@
 <!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN">
 <html lang="en">
 <head>
-<title>${ConfigurationService.getInstance().getBrandingServiceName()} - OAI Provider</title>
+<title>${ConfigurationService.escapeHtml(ConfigurationService.getInstance().getBrandingServiceName())} - OAI Provider</title>
 <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
 <link href="oaicat.css" rel="stylesheet" type="text/css">
 </head>
@@ -15,7 +15,7 @@
 
 <tr class="valign-top">
 <td>
-<h2>${ConfigurationService.getInstance().getBrandingServiceName()} - OAI Provider Startpage</h2>
+<h2>${ConfigurationService.escapeHtml(ConfigurationService.getInstance().getBrandingServiceName())} - OAI Provider Startpage</h2>
 
 ${ConfigurationService.getInstance().getBrandingWelcomeText()}
 </td>

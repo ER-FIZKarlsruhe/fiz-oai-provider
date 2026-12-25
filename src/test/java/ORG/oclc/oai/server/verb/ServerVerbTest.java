@@ -73,25 +73,6 @@ public class ServerVerbTest {
   }
 
   @Test
-  public void getExtensionVerbsReturnsEmptyMapWhenNoneAreConfigured() {
-    Properties properties = new Properties();
-
-    Map extensionVerbs = ServerVerb.getExtensionVerbs(properties);
-
-    assertTrue(extensionVerbs.isEmpty());
-  }
-
-  @Test
-  public void getExtensionVerbsSkipsEntriesThatCannotBeLoaded() {
-    Properties properties = new Properties();
-    properties.setProperty("ExtensionVerbs.Bogus", "this.class.does.not.Exist");
-
-    Map extensionVerbs = ServerVerb.getExtensionVerbs(properties);
-
-    assertTrue(extensionVerbs.isEmpty());
-  }
-
-  @Test
   public void getRequestElementRendersValidParamsAndOmitsUnknownOnes() {
     HttpServletRequest request = mock(HttpServletRequest.class);
     when(request.getParameterNames()).thenReturn(enumerationOf("verb", "metadataPrefix", "unknownParam"));

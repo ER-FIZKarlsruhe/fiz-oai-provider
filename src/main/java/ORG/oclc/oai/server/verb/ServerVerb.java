@@ -12,8 +12,6 @@ package ORG.oclc.oai.server.verb;
 
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
@@ -495,42 +493,5 @@ public abstract class ServerVerb {
         serverVerbsMap.put("ListMetadataFormats", ListMetadataFormats.class);
         serverVerbsMap.put("ListSets", ListSets.class);
         return serverVerbsMap;
-    }
-
-    public static Map getExtensionVerbs(Properties properties) {
-        HashMap extensionVerbsMap = new HashMap();
-        String propertyPrefix = "ExtensionVerbs.";
-        Enumeration propNames = properties.propertyNames();
-        while (propNames.hasMoreElements()) {
-            String propertyName = (String)propNames.nextElement();
-            if (propertyName.startsWith(propertyPrefix)) {
-                String verb = propertyName.substring(propertyPrefix.length());
-                String verbClassName = (String)properties.get(propertyName);
-                LOGGER.debug("ExtensionVerb.getVerbs: verb={}", verb);
-                LOGGER.debug("ExtensionVerb.verbClassName={}", verbClassName);
-                
-                try {
-                    Class serverVerbClass = Class.forName(verbClassName);
-                    Method init =
-                        serverVerbClass.getMethod("init",
-                                new Class[] {Properties.class});
-                    invokeInit(init, properties);
-                    extensionVerbsMap.put(verb, serverVerbClass);
-                    LOGGER.debug("ExtensionVerb.getVerbs: " + verb + "=" + verbClassName);
-                } catch (Exception e) {
-                    LOGGER.error("ExtensionVerb: couldn't construct: " + verbClassName, e);
-                }
-            }
-        }
-        return extensionVerbsMap;
-    }
-
-    private static void invokeInit(Method init, Properties properties) throws IllegalAccessException {
-        try {
-            init.invoke(null, new Object[] {properties});
-        } catch (InvocationTargetException e) {
-            LOGGER.error(e.getMessage(), e);
-            throw new OaiRuntimeException(e.getTargetException());
-        }
     }
 }

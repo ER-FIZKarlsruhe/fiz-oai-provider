@@ -199,49 +199,94 @@ public class OAIHandlerTest {
     handler.printConfiguration();
   }
 
-  @Test
-  public void getTransformerReturnsNullWhenNoStyleSheetIsConfigured() throws Throwable {
-    OAIHandler handler = new OAIHandler();
+  private static final String IDENTITY_HTML_STYLESHEET = "<?xml version=\"1.0\"?><xsl:stylesheet version=\"1.0\""
+      + " xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"html\"/>"
+      + "<xsl:template match=\"/\"><html><body>rendered</body></html></xsl:template></xsl:stylesheet>";
 
-    Transformer transformer = handler.getTransformer(new Properties(), new HashMap());
-
-    assertNull(transformer);
+  /** A servlet context whose stylesheet JSP (/stylesheet) writes the given text when it is included. */
+  private static ServletContext servletContextWithStylesheet(String stylesheet) throws Exception {
+    ServletContext servletContext = mock(ServletContext.class);
+    jakarta.servlet.RequestDispatcher dispatcher = mock(jakarta.servlet.RequestDispatcher.class);
+    org.mockito.Mockito.doAnswer(invocation -> {
+      HttpServletResponse included = invocation.getArgument(1);
+      included.getWriter().write(stylesheet);
+      return null;
+    }).when(dispatcher).include(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    when(servletContext.getRequestDispatcher("/stylesheet")).thenReturn(dispatcher);
+    return servletContext;
   }
 
   @Test
-  public void getTransformerLoadsStylesheetFromServletContextAndCachesTheCompiledTemplates() throws Throwable {
-    File xslFile = temporaryFolder.newFile("stylesheet.xsl");
-    writeIdentityHtmlStylesheet(xslFile);
-    ServletContext servletContext = mock(ServletContext.class);
-    when(servletContext.getResource("/stylesheet.xsl")).thenReturn(xslFile.toURI().toURL());
+  public void getTransformerRendersTheStylesheetOfTheApplicationAndCachesTheCompiledTemplates() throws Throwable {
+    // leading whitespace, as a JSP writes it before the XML declaration
+    ServletContext servletContext = servletContextWithStylesheet("\n" + IDENTITY_HTML_STYLESHEET);
     OAIHandler handler = new OAIHandler();
     wireServletContext(handler, servletContext);
-    Properties properties = new Properties();
-    properties.setProperty("OAIHandler.styleSheet", "/stylesheet.xsl");
     Map attributes = new HashMap();
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
 
-    Transformer first = handler.getTransformer(properties, attributes);
-    Transformer second = handler.getTransformer(properties, attributes);
+    Transformer first = handler.getTransformer(attributes, request, response);
+    Transformer second = handler.getTransformer(attributes, request, response);
 
-    assertNotNull(first);
-    assertNotNull(second);
+    StringWriter html = new StringWriter();
+    first.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<a/>")),
+        new javax.xml.transform.stream.StreamResult(html));
+    assertTrue(html.toString(), html.toString().contains("rendered"));
     // Templates (the compiled stylesheet) is cached in the attributes map, so the second
-    // call must reuse it instead of re-reading and recompiling the stylesheet resource.
+    // call must reuse it instead of rendering and compiling the stylesheet again.
     assertNotSame(first, second);
     assertNotNull(attributes.get("OAIHandler.templates"));
-    verify(servletContext, times(1)).getResource("/stylesheet.xsl");
+    verify(servletContext, times(1)).getRequestDispatcher("/stylesheet");
+    // the stylesheet went into the buffer, not to the client
+    verify(response, org.mockito.Mockito.never()).getWriter();
+  }
+
+  @Test
+  public void theStylesheetCannotBeConfigured() throws Throwable {
+    ServletContext servletContext = servletContextWithStylesheet(IDENTITY_HTML_STYLESHEET);
+    OAIHandler handler = new OAIHandler();
+    wireServletContext(handler, servletContext);
+    Properties requestProperties = new Properties();
+    requestProperties.setProperty("OAIHandler.styleSheet", "http://attacker.example/evil.xsl");
+    HashMap globalAttributes = new HashMap();
+    globalAttributes.put("OAIHandler.properties", requestProperties);
+    globalAttributes.put("OAIHandler.missingVerbClass", RecordingVerb.class);
+    handler.attributesMap.put("global", globalAttributes);
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    when(request.getParameter("renderHtml")).thenReturn("true");
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+
+    RecordingVerb.lastTransformer = null;
+    handler.doGet(request, response);
+
+    assertNotNull(RecordingVerb.lastTransformer);
+    verify(servletContext).getRequestDispatcher("/stylesheet");
+    verify(servletContext, org.mockito.Mockito.never()).getResource(org.mockito.ArgumentMatchers.anyString());
   }
 
   @Test(expected = FileNotFoundException.class)
-  public void getTransformerThrowsFileNotFoundWhenTheStylesheetResourceIsMissing() throws Throwable {
+  public void getTransformerThrowsFileNotFoundWhenTheIncludedStylesheetReportsAnError() throws Throwable {
     ServletContext servletContext = mock(ServletContext.class);
-    when(servletContext.getResource("/missing.xsl")).thenReturn(null);
+    jakarta.servlet.RequestDispatcher dispatcher = mock(jakarta.servlet.RequestDispatcher.class);
+    org.mockito.Mockito.doAnswer(invocation -> {
+      ((HttpServletResponse) invocation.getArgument(1)).sendError(404);
+      return null;
+    }).when(dispatcher).include(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    when(servletContext.getRequestDispatcher("/stylesheet")).thenReturn(dispatcher);
     OAIHandler handler = new OAIHandler();
     wireServletContext(handler, servletContext);
-    Properties properties = new Properties();
-    properties.setProperty("OAIHandler.styleSheet", "/missing.xsl");
 
-    handler.getTransformer(properties, new HashMap());
+    handler.getTransformer(new HashMap(), mock(HttpServletRequest.class), mock(HttpServletResponse.class));
+  }
+
+  @Test(expected = FileNotFoundException.class)
+  public void getTransformerThrowsFileNotFoundWhenTheApplicationHasNoStylesheet() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    wireServletContext(handler, mock(ServletContext.class));
+
+    handler.getTransformer(new HashMap(), mock(HttpServletRequest.class), mock(HttpServletResponse.class));
   }
 
   @Test(expected = OaiRuntimeException.class)
@@ -250,24 +295,17 @@ public class OAIHandlerTest {
     try (FileWriter writer = new FileWriter(externalDtd)) {
       writer.write("<!ENTITY xxe \"leaked-secret\">");
     }
-    File xslFile = temporaryFolder.newFile("xxe-stylesheet.xsl");
-    try (FileWriter writer = new FileWriter(xslFile)) {
-      writer.write("<?xml version=\"1.0\"?>\n"
-          + "<!DOCTYPE xsl:stylesheet SYSTEM \"" + externalDtd.toURI() + "\">\n"
-          + "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n"
-          + "  <xsl:template match=\"/\"><html>&xxe;</html></xsl:template>\n"
-          + "</xsl:stylesheet>\n");
-    }
-    ServletContext servletContext = mock(ServletContext.class);
-    when(servletContext.getResource("/xxe-stylesheet.xsl")).thenReturn(xslFile.toURI().toURL());
+    ServletContext servletContext = servletContextWithStylesheet("<?xml version=\"1.0\"?>\n"
+        + "<!DOCTYPE xsl:stylesheet SYSTEM \"" + externalDtd.toURI() + "\">\n"
+        + "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n"
+        + "  <xsl:template match=\"/\"><html>&xxe;</html></xsl:template>\n"
+        + "</xsl:stylesheet>\n");
     OAIHandler handler = new OAIHandler();
     wireServletContext(handler, servletContext);
-    Properties properties = new Properties();
-    properties.setProperty("OAIHandler.styleSheet", "/xxe-stylesheet.xsl");
 
     // getTransformer sets ACCESS_EXTERNAL_DTD="" on the TransformerFactory specifically to
     // block this; a regression here would silently re-open the XXE hole closed in b649cae.
-    handler.getTransformer(properties, new HashMap());
+    handler.getTransformer(new HashMap(), mock(HttpServletRequest.class), mock(HttpServletResponse.class));
   }
 
   @Test
@@ -359,22 +397,17 @@ public class OAIHandlerTest {
 
   @Test
   public void doGetPassesANonNullTransformerToTheVerbAndSetsHtmlContentTypeWhenRenderHtmlIsTrue() throws Throwable {
-    File xslFile = temporaryFolder.newFile("stylesheet.xsl");
-    writeIdentityHtmlStylesheet(xslFile);
-    ServletContext servletContext = mock(ServletContext.class);
-    when(servletContext.getResource("/stylesheet.xsl")).thenReturn(xslFile.toURI().toURL());
+    ServletContext servletContext = servletContextWithStylesheet(IDENTITY_HTML_STYLESHEET);
     OAIHandler handler = new OAIHandler();
     wireServletContext(handler, servletContext);
 
     Properties requestProperties = new Properties();
-    requestProperties.setProperty("OAIHandler.styleSheet", "/stylesheet.xsl");
-    requestProperties.setProperty("ExtensionVerbs.RecordingVerb", RecordingVerb.class.getName());
     HashMap globalAttributes = new HashMap();
     globalAttributes.put("OAIHandler.properties", requestProperties);
+    globalAttributes.put("OAIHandler.missingVerbClass", RecordingVerb.class);
     handler.attributesMap.put("global", globalAttributes);
 
     HttpServletRequest request = mock(HttpServletRequest.class);
-    when(request.getPathInfo()).thenReturn("/extension");
     when(request.getParameter("verb")).thenReturn("RecordingVerb");
     when(request.getParameter("renderHtml")).thenReturn("true");
     HttpServletResponse response = mock(HttpServletResponse.class);
@@ -392,13 +425,12 @@ public class OAIHandlerTest {
     OAIHandler handler = new OAIHandler();
 
     Properties requestProperties = new Properties();
-    requestProperties.setProperty("ExtensionVerbs.RecordingVerb", RecordingVerb.class.getName());
     HashMap globalAttributes = new HashMap();
     globalAttributes.put("OAIHandler.properties", requestProperties);
+    globalAttributes.put("OAIHandler.missingVerbClass", RecordingVerb.class);
     handler.attributesMap.put("global", globalAttributes);
 
     HttpServletRequest request = mock(HttpServletRequest.class);
-    when(request.getPathInfo()).thenReturn("/extension");
     when(request.getParameter("verb")).thenReturn("RecordingVerb");
     when(request.getParameter("renderHtml")).thenReturn(null);
     HttpServletResponse response = mock(HttpServletResponse.class);
@@ -425,7 +457,7 @@ public class OAIHandlerTest {
     HttpServletResponse response = mock(HttpServletResponse.class);
 
     String result = OAIHandler.getResult(attributes, request, response, null,
-        ORG.oclc.oai.server.verb.ServerVerb.getVerbs(), new HashMap(), "/extension");
+        ORG.oclc.oai.server.verb.ServerVerb.getVerbs());
 
     assertTrue(result.contains("<error code=\"badVerb\">Illegal verb</error>"));
   }
@@ -466,12 +498,11 @@ public class OAIHandlerTest {
   public void doGetAnswers503WithRetryAfterWhenAVerbSignalsServiceUnavailable() throws Throwable {
     OAIHandler handler = new OAIHandler();
     Properties requestProperties = new Properties();
-    requestProperties.setProperty("ExtensionVerbs.UnavailableVerb", UnavailableVerb.class.getName());
     HashMap globalAttributes = new HashMap();
     globalAttributes.put("OAIHandler.properties", requestProperties);
+    globalAttributes.put("OAIHandler.missingVerbClass", UnavailableVerb.class);
     handler.attributesMap.put("global", globalAttributes);
     HttpServletRequest request = mock(HttpServletRequest.class);
-    when(request.getPathInfo()).thenReturn("/extension");
     when(request.getParameter("verb")).thenReturn("UnavailableVerb");
     HttpServletResponse response = mock(HttpServletResponse.class);
 
@@ -479,6 +510,54 @@ public class OAIHandlerTest {
 
     verify(response).setHeader("Retry-After", "600");
     verify(response).sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "not harvestable");
+  }
+
+  @Test
+  public void doGetAnswersAnUnexpectedErrorWithoutTheExceptionMessage() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    HashMap globalAttributes = new HashMap();
+    globalAttributes.put("OAIHandler.properties", new Properties());
+    globalAttributes.put("OAIHandler.missingVerbClass", FailingVerb.class);
+    handler.attributesMap.put("global", globalAttributes);
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+
+    handler.doGet(request, response);
+
+    verify(response).sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Internal server error");
+  }
+
+  @Test
+  public void doGetSandboxesTheXmlResponse() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    HashMap globalAttributes = new HashMap();
+    globalAttributes.put("OAIHandler.properties", new Properties());
+    globalAttributes.put("OAIHandler.missingVerbClass", RecordingVerb.class);
+    handler.attributesMap.put("global", globalAttributes);
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+
+    handler.doGet(request, response);
+
+    verify(response).setHeader("Content-Security-Policy",
+        de.fiz_karlsruhe.SecurityHeadersFilter.XML_CONTENT_SECURITY_POLICY);
+  }
+
+  @Test
+  public void theVerbClassForAnUnknownVerbCannotBeConfigured() throws Throwable {
+    OAIHandler handler = new OAIHandler();
+    ServletContext servletContext = mock(ServletContext.class);
+    when(servletContext.getAttributeNames()).thenReturn(java.util.Collections.emptyEnumeration());
+    wireServletContext(handler, servletContext);
+    Properties properties = new Properties();
+    properties.setProperty("OAIHandler.baseURL", "https://oai.example.org/oai/OAIHandler");
+    properties.setProperty("OAIHandler.serviceUnavailable", "true");
+    properties.setProperty("OAIHandler.missingVerbClassName", RecordingVerb.class.getName());
+
+    Map attributes = handler.getAttributes(properties);
+
+    assertEquals(ORG.oclc.oai.server.verb.BadVerb.class, attributes.get("OAIHandler.missingVerbClass"));
   }
 
   @Test
@@ -514,6 +593,14 @@ public class OAIHandlerTest {
   }
 
   /** An extension verb that cannot answer at the moment. */
+  /** A verb that fails with a message that must not reach the client. */
+  public static class FailingVerb {
+    public static String construct(HashMap context, HttpServletRequest request, HttpServletResponse response,
+        Transformer transformer) {
+      throw new IllegalStateException("/usr/local/tomcat/conf/secret.properties is broken");
+    }
+  }
+
   public static class UnavailableVerb {
     public static void init(Properties properties) {
       // no-op: required by the ExtensionVerbs contract
@@ -522,17 +609,6 @@ public class OAIHandlerTest {
     public static String construct(HashMap context, HttpServletRequest request, HttpServletResponse response,
         Transformer transformer) {
       throw new ORG.oclc.oai.server.verb.OAIServiceUnavailableException("not harvestable");
-    }
-  }
-
-  private static void writeIdentityHtmlStylesheet(File file) throws Exception {
-    try (FileWriter writer = new FileWriter(file)) {
-      writer.write("<?xml version=\"1.0\"?>\n"
-          + "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">\n"
-          + "  <xsl:output method=\"html\"/>\n"
-          + "  <xsl:template match=\"/\"><html><body><xsl:value-of select=\"/root/text()\"/>"
-          + "</body></html></xsl:template>\n"
-          + "</xsl:stylesheet>\n");
     }
   }
 
@@ -546,8 +622,8 @@ public class OAIHandlerTest {
   }
 
   /**
-   * A minimal extension verb, wired up via the {@code ExtensionVerbs.*} property mechanism
-   * ({@link ORG.oclc.oai.server.verb.ServerVerb#getExtensionVerbs}), used to observe what
+   * A minimal verb class, put in the place of the class that answers an unknown verb
+   * ({@code OAIHandler.missingVerbClass}), used to observe what
    * {@link OAIHandler#doGet} actually hands down to a verb's {@code construct} method.
    */
   public static class RecordingVerb {

@@ -60,6 +60,14 @@ public class BackendService {
 
   private static final AtomicBoolean MISSING_API_KEY_LOGGED = new AtomicBoolean();
 
+  private static final AtomicBoolean UNENCRYPTED_API_KEY_LOGGED = new AtomicBoolean();
+
+  /**
+   * The longest answer of the backend that is read, in characters. A page of records is far
+   * smaller; the limit keeps a faulty answer from filling the heap.
+   */
+  static final int MAX_RESPONSE_LENGTH = 64 * 1024 * 1024;
+
   private static CloseableHttpClient buildHttpClient() {
     PoolingHttpClientConnectionManager connectionManager = new PoolingHttpClientConnectionManager();
     connectionManager.setMaxTotal(100);
@@ -67,6 +75,8 @@ public class BackendService {
 
     return HttpClientBuilder.create()
         .setConnectionManager(connectionManager)
+        // the backend API never redirects; following one would send the API key to its target
+        .disableRedirectHandling()
         .build();
   }
 
@@ -265,7 +275,12 @@ public class BackendService {
       int statusCode = response.getCode();
       logger.debug("{} response code: {}", operation, statusCode);
       if (statusCode == 200) {
-        return reader.read(EntityUtils.toString(response.getEntity()));
+        String json = EntityUtils.toString(response.getEntity(), MAX_RESPONSE_LENGTH);
+        if (json != null && json.length() >= MAX_RESPONSE_LENGTH) {
+          throw new IOException("The answer of the backend for " + operation + " exceeds "
+              + MAX_RESPONSE_LENGTH + " characters");
+        }
+        return reader.read(json);
       }
       EntityUtils.consumeQuietly(response.getEntity());
       if (statusCode == 404 && notFoundIsNull) {

@@ -8,6 +8,6 @@
 <td >
 <a href="http://www.oclc.org/research/software/oai/cat.shtm"><img border="0" src="oaicat_icon.gif" alt="OAICat - An OAI-PMH v2 Repository Framework" width="90" height="45" /></a> &#160;&#160;&#160;&#160; <a href="https://www.openarchives.org">Open Archives Initiative</a>
 &#160;&#160;&#160;&#160;
-<a href="${ConfigurationService.getInstance().getBrandingImpressum()}">Impressum</a> | <a href="${ConfigurationService.getInstance().getBrandingPrivacy()}">Datenschutz</a>
+<a href="${ConfigurationService.escapeHtml(ConfigurationService.getInstance().getBrandingImpressum())}">Impressum</a> | <a href="${ConfigurationService.escapeHtml(ConfigurationService.getInstance().getBrandingPrivacy())}">Datenschutz</a>
 </td>
 </tr>

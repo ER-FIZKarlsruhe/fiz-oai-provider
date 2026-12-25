@@ -88,6 +88,46 @@ public class ConfigurationServiceTest {
   }
 
   @Test
+  public void brandingValuesThatAreNoColourFontOrWebAddressFallBackToTheDefault() {
+    Properties properties = new Properties();
+    properties.setProperty("branding.header.color", "red;} body{display:none");
+    properties.setProperty("branding.font.color", "#000\" onmouseover=\"x");
+    properties.setProperty("branding.font.family", "Arial</style><script>");
+    properties.setProperty("branding.service.url", "javascript:alert(1)");
+    properties.setProperty("branding.imprint.url", "/relative");
+    properties.setProperty("branding.privacy.url", "https://ok.example/privacy?a=1&b=2");
+    ConfigurationService service = ConfigurationService.getInstance(properties);
+
+    assertEquals("#659932", service.getBrandingColor());
+    assertEquals("#000;", service.getBrandingFontColor());
+    assertEquals("Arial, Helvetica, Geneva, Verdana, sans-serif;", service.getBrandingFontFamily());
+    assertEquals("https://www.fiz-karlsruhe.de", service.getBrandingServiceUrl());
+    assertEquals("https://www.fiz-karlsruhe.de/de/ueber-uns/impressum-rechtliches", service.getBrandingImpressum());
+    assertEquals("https://ok.example/privacy?a=1&b=2", service.getBrandingPrivacy());
+  }
+
+  @Test
+  public void brandingValuesAsTheDeploymentsWriteThemAreAccepted() {
+    Properties properties = new Properties();
+    properties.setProperty("branding.header.color", "#97c6f4");
+    properties.setProperty("branding.font.color", "#013476;");
+    properties.setProperty("branding.font.family", "Verdana, Arial, Helvetica, sans-serif;;");
+    properties.setProperty("branding.imprint.url", "");
+    ConfigurationService service = ConfigurationService.getInstance(properties);
+
+    assertEquals("#97c6f4", service.getBrandingColor());
+    assertEquals("#013476;", service.getBrandingFontColor());
+    assertEquals("Verdana, Arial, Helvetica, sans-serif;;", service.getBrandingFontFamily());
+    assertEquals("https://www.fiz-karlsruhe.de/de/ueber-uns/impressum-rechtliches", service.getBrandingImpressum());
+  }
+
+  @Test
+  public void escapeHtmlEscapesMarkupAndQuotes() {
+    assertEquals("", ConfigurationService.escapeHtml(null));
+    assertEquals("a &amp; b &lt;c&gt; &quot;d&quot; &#39;e&#39;", ConfigurationService.escapeHtml("a & b <c> \"d\" 'e'"));
+  }
+
+  @Test
   public void brandingGettersReturnConfiguredValuesWhenPresent() {
     Properties properties = new Properties();
     properties.setProperty("branding.service.name", "Custom Service");

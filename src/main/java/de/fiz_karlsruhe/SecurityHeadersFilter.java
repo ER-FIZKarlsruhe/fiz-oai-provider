@@ -42,6 +42,16 @@ public class SecurityHeadersFilter implements Filter {
       + "form-action 'self'; "
       + "frame-ancestors 'none'";
 
+  /**
+   * The policy of the OAI-PMH XML responses. A browser shows them as a document and would run
+   * an XHTML script element inside a record. The sandbox directive forbids scripts whatever
+   * the script policy says.
+   */
+  public static final String XML_CONTENT_SECURITY_POLICY = CONTENT_SECURITY_POLICY + "; sandbox";
+
+  /** The provider uses no browser feature that needs a permission. */
+  private static final String PERMISSIONS_POLICY = "geolocation=(), camera=(), microphone=()";
+
   @Override
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
       throws IOException, ServletException {
@@ -50,10 +60,14 @@ public class SecurityHeadersFilter implements Filter {
       httpResponse.setHeader("X-Frame-Options", "DENY");
       httpResponse.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
       httpResponse.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+      httpResponse.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
+      httpResponse.setHeader("Cross-Origin-Opener-Policy", "same-origin");
 
       if (request instanceof HttpServletRequest httpRequest && httpRequest.isSecure()) {
         // Only advertise HSTS when the current connection is actually TLS, so the
-        // header is never sent for a plain-HTTP deployment/health check.
+        // header is never sent for a plain-HTTP deployment/health check. Behind a proxy
+        // that ends TLS the connection is secure if the RemoteIpValve of the image sees
+        // X-Forwarded-Proto: https from the proxy.
         httpResponse.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
       }
     }

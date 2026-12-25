@@ -2,11 +2,35 @@
 
 ## [Unreleased]
 
+Security hardening: the findings S-01 to S-12 of the security report of 2026-12-25.
+
+### Upgrade notes
+
+* Docker image: let the reverse proxy send `X-Forwarded-Proto` (Apache: `RequestHeader set X-Forwarded-Proto "https"`). The image now has Tomcat's `RemoteIpValve`, which takes the scheme and the client address from the proxy; with `https` the provider sends the `Strict-Transport-Security` header. Without the header from the proxy nothing changes.
+* Error responses (404, 500, 503) are plain text, e.g. `Error 503: The repository is temporarily unavailable`, in every servlet container. Monitoring that reads the HTML error page of Tomcat has to be adapted; the status codes and the `Retry-After` header are unchanged.
+* The properties `ExtensionVerbs.*`, `OAIHandler.extensionPath` and `OAIHandler.missingVerbClassName` are ignored with a warning; remove them. The provider no longer reads a second configuration from a `<path>.properties` file for requests to `/OAIHandler/<path>` (the bundled `web.xml` never mapped such requests).
+* Branding: `branding.header.color` and `branding.font.color` must be a CSS colour (`#97c6f4`, `navy`, `rgb(1, 52, 118)`), `branding.font.family` a list of font names, and `branding.service.url`, `branding.imprint.url` and `branding.privacy.url` absolute `http(s)` URLs. Any other value is replaced by the default with a warning in the log. A trailing `;` is still accepted.
+* Remove `OAIHandler.styleSheet`. The property is ignored with a warning: the HTML view (`renderHtml=true`) always uses the stylesheet of the provider (`stylesheet.jsp`), which is styled with the `branding.*` properties. A stylesheet of your own, from a file or a URL, is no longer loaded.
+* The backend must answer directly: the provider no longer follows HTTP redirects of the backend. Set `FizOaiBackend.baseURL` to the final URL.
+
+### Fixed
+
+* The HTML view (`renderHtml=true`) works. With `OAIHandler.styleSheet=/oai/stylesheet`, the value of the documentation, the provider looked for a file of that name, found none and answered HTTP 404, because `/stylesheet` is a JSP of the application.
+
 ### Security
 
 * The value of an argument may have at most 2048 characters, a `resumptionToken` at most 8192. A longer value is answered with `badArgument` ("The value of the argument '...' is too long."). Before, a POST request could carry values of up to 2 MB, which were written to the log several times and sent on to the backend.
 * Request values are cut off after 200 characters in the log. The resumption token of a `ListRecords` request is logged once instead of twice, and the sets of a `ListSets` response are only logged at DEBUG level.
 * A request waits at most 5 seconds for a free connection to the backend and is then answered with HTTP 503 and `Retry-After`. Before, it waited up to 3 minutes, so that a burst of requests or a slow backend could occupy every server thread, including the ones that answer the health probes. The time is set with the new property `http.connection.request.timeout` (milliseconds).
+* The provider does not follow redirects of the backend, so the API key cannot be sent to another host. It warns once in the log if an API key is sent to a backend URL that is not `https`.
+* An answer of the backend of more than 64 million characters is not read; the request fails with HTTP 503.
+* Error responses carry a fixed text instead of the message of the exception, and the application brings its own plain-text error page (`error.jsp`).
+* The OAI-PMH XML responses carry the `sandbox` directive in their Content Security Policy, so a browser that displays a response does not run a script element of a record. All responses carry `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
+* The stylesheet of the HTML view is fixed and rendered inside the application. The provider no longer loads a stylesheet from a configured file or URL and sends no HTTP request for it.
+* The service name and the URLs of the branding are HTML-escaped in the pages; colours and fonts are validated (see Upgrade notes). `branding.welcome.text` is still written as it is and may hold HTML.
+* Removed the OAICat extension points that loaded classes and property files by a configured or requested name (see Upgrade notes).
+* The request no longer builds a text of all servlet attributes for a debug log line; with DEBUG enabled this line contained `FizOaiBackend.apiKey`.
+* Docker image: no shutdown port, the runtime user has no login shell, the build stage is pinned by digest, and the `RemoteIpValve` is configured.
 
 ## [1.8.0] – 2026-12-21
 

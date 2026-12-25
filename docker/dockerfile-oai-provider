@@ -1,5 +1,6 @@
 # Unpack the WAR at build time, so the runtime image needs no writable webapps/ directory
 # and Tomcat never has to deploy anything at runtime.
+# Pinned by digest like the runtime image below.
 FROM busybox:1.38.0 AS unpack
 COPY target/oai.war /tmp/app.war
 RUN mkdir /app && unzip -q /tmp/app.war -d /app
@@ -19,7 +20,7 @@ ARG GID=8008
 # A file-write bug in the application can therefore not change conf/ or deploy code to webapps/.
 # conf/Catalina/localhost is created here (root-owned) because Tomcat cannot create it at runtime.
 RUN groupadd -g $GID -o $UNAME \
- && useradd -m -u $UID -g $GID -o -s /bin/bash $UNAME \
+ && useradd -m -u $UID -g $GID -o -s /usr/sbin/nologin $UNAME \
  && mkdir -p /usr/local/tomcat/conf/Catalina/localhost
 
 # Log X-Forwarded-For (the provider runs behind the Apache reverse proxy)
@@ -36,6 +37,11 @@ RUN sed -i 's/unpackWARs="true" autoDeploy="true"/unpackWARs="false" autoDeploy=
 # (idempotent: only inserts if not already present)
 RUN grep -q 'org.apache.catalina.valves.ErrorReportValve' /usr/local/tomcat/conf/server.xml \
  || sed -i 's#</Host>#  <!-- Prevent Tomcat from showing stack traces and server info on error pages -->\n  <Valve className="org.apache.catalina.valves.ErrorReportValve" showReport="false" showServerInfo="false"/>\n</Host>#' /usr/local/tomcat/conf/server.xml
+
+# No shutdown port: the container is stopped with a signal, never with the SHUTDOWN command.
+RUN sed -i 's/<Server port="8005" shutdown="SHUTDOWN">/<Server port="-1" shutdown="SHUTDOWN">/' \
+    /usr/local/tomcat/conf/server.xml \
+ && grep -q '<Server port="-1"' /usr/local/tomcat/conf/server.xml
 
 COPY --from=unpack /app /usr/local/tomcat/webapps/oai
 

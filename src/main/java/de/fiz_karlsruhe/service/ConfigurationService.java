@@ -16,7 +16,12 @@
 
 package de.fiz_karlsruhe.service;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.ServletContext;
 
@@ -72,13 +77,7 @@ public class ConfigurationService {
   }
   
   public String getBrandingServiceUrl() {
-    String url = properties.getProperty("branding.service.url");
-
-    if (StringUtils.isEmpty(url)) {
-      url = "https://www.fiz-karlsruhe.de";
-    }
-
-    return url;
+    return webUrl("branding.service.url", "https://www.fiz-karlsruhe.de");
   }
   
   public String getBrandingLogo(ServletContext context) {
@@ -92,13 +91,7 @@ public class ConfigurationService {
   }
   
   public String getBrandingColor() {
-    String color = properties.getProperty("branding.header.color");
-
-    if (StringUtils.isEmpty(color)) {
-      color = "#659932";
-    }
-
-    return color;
+    return cssColor("branding.header.color", "#659932");
   }
   
   public String getBrandingWelcomeText() {
@@ -112,45 +105,95 @@ public class ConfigurationService {
   }
 
   public String getBrandingImpressum() {
-    String url = properties.getProperty("branding.imprint.url");
-
-    if (StringUtils.isEmpty(url)) {
-      url = "https://www.fiz-karlsruhe.de/de/ueber-uns/impressum-rechtliches";
-    }
-
-    return url;
+    return webUrl("branding.imprint.url", "https://www.fiz-karlsruhe.de/de/ueber-uns/impressum-rechtliches");
   }
   
   public String getBrandingPrivacy() {
-    String url = properties.getProperty("branding.privacy.url");
-
-    if (StringUtils.isEmpty(url)) {
-      url = "https://www.fiz-karlsruhe.de/de/ueber-uns/datenschutzerklaerung";
-    }
-
-    return url;
+    return webUrl("branding.privacy.url", "https://www.fiz-karlsruhe.de/de/ueber-uns/datenschutzerklaerung");
   }
   
   public String getBrandingFontFamily() {
-    String family = properties.getProperty("branding.font.family");
-
-    if (StringUtils.isEmpty(family)) {
-      family = "Arial, Helvetica, Geneva, Verdana, sans-serif;";
-    }
-
-    return family;
+    return cssFontFamily("branding.font.family", "Arial, Helvetica, Geneva, Verdana, sans-serif;");
   }
 
   public String getBrandingFontColor() {
-    String color = properties.getProperty("branding.font.color");
-
-    if (StringUtils.isEmpty(color)) {
-      color = "#000;";
-    }
-
-    return color;
+    return cssColor("branding.font.color", "#000;");
   }
   
+  /** A colour as CSS writes it: a hex value, a name or rgb()/rgba(); a trailing ';' is tolerated. */
+  private static final Pattern CSS_COLOR =
+      Pattern.compile("(#[0-9A-Fa-f]{3,8}|[A-Za-z]{1,32}|rgba?\\([0-9., %]{1,40}\\));*");
+
+  /** A list of font names; a trailing ';' is tolerated. */
+  private static final Pattern CSS_FONT_FAMILY = Pattern.compile("[A-Za-z0-9 ,'_-]{1,200};*");
+
+  private static final java.util.Set<String> REPORTED_PROPERTIES = ConcurrentHashMap.newKeySet();
+
+  /**
+   * The branding values are written into the pages, the colours and fonts into style sheets
+   * and style attributes. A value that is no colour, font list or web address could break
+   * out of that place, so it is replaced by the default and reported once.
+   */
+  private String cssColor(String name, String defaultValue) {
+    return checked(name, defaultValue, value -> CSS_COLOR.matcher(value).matches());
+  }
+
+  private String cssFontFamily(String name, String defaultValue) {
+    return checked(name, defaultValue, value -> CSS_FONT_FAMILY.matcher(value).matches());
+  }
+
+  private String webUrl(String name, String defaultValue) {
+    return checked(name, defaultValue, ConfigurationService::isWebUrl);
+  }
+
+  private static boolean isWebUrl(String value) {
+    try {
+      URI uri = new URI(value);
+      return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+          && uri.getHost() != null;
+    } catch (URISyntaxException e) {
+      return false;
+    }
+  }
+
+  private String checked(String name, String defaultValue, Predicate<String> legal) {
+    String value = properties.getProperty(name);
+    if (StringUtils.isBlank(value)) {
+      return defaultValue;
+    }
+    value = value.trim();
+    if (legal.test(value)) {
+      return value;
+    }
+    if (REPORTED_PROPERTIES.add(name)) {
+      logger.warn("{} has an illegal value and is ignored, the default {} is used instead", name, defaultValue);
+    }
+    return defaultValue;
+  }
+
+  /**
+   * Escape a value for HTML and XML text and attribute values. The pages call this for every
+   * branding value they write, except the welcome text, which may hold HTML.
+   */
+  public static String escapeHtml(String value) {
+    if (value == null) {
+      return "";
+    }
+    StringBuilder sb = new StringBuilder(value.length() + 16);
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      switch (c) {
+        case '&' -> sb.append("&amp;");
+        case '<' -> sb.append("&lt;");
+        case '>' -> sb.append("&gt;");
+        case '"' -> sb.append("&quot;");
+        case '\'' -> sb.append("&#39;");
+        default -> sb.append(c);
+      }
+    }
+    return sb.toString();
+  }
+
   static final String BACKEND_API_KEY_ENV = "OAI_PROVIDER_BACKEND_API_KEY";
   static final String BACKEND_API_KEY_PROPERTY = "FizOaiBackend.apiKey";
 

@@ -211,6 +211,12 @@
       <tracking-mode>COOKIE</tracking-mode>
     </session-config>
 
+    <!-- One plain-text page for every error status, so that no deployment shows the error
+         report of its servlet container with exception messages or the server version. -->
+    <error-page>
+      <location>/error.jsp</location>
+    </error-page>
+
     <mime-mapping>
        <extension>xsl</extension>
        <mime-type>application/xslt+xml</mime-type>

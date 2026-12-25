@@ -58,7 +58,14 @@ public class SecurityHeadersFilterTest {
     verify(response).setHeader("X-Frame-Options", "DENY");
     verify(response).setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     verify(response).setHeader("Content-Security-Policy", EXPECTED_CSP);
+    verify(response).setHeader("Permissions-Policy", "geolocation=(), camera=(), microphone=()");
+    verify(response).setHeader("Cross-Origin-Opener-Policy", "same-origin");
     verify(chain).doFilter(request, response);
+  }
+
+  @Test
+  public void theXmlPolicyAddsTheSandboxDirective() {
+    org.junit.Assert.assertEquals(EXPECTED_CSP + "; sandbox", SecurityHeadersFilter.XML_CONTENT_SECURITY_POLICY);
   }
 
   @Test

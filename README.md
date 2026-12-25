@@ -36,11 +36,6 @@ Below are detailed descriptions of configuration settings available via `oaicat.
   ```properties
   OAIHandler.baseURL=https://oai.example.org/oai/OAIHandler
   ```
-- `OAIHandler.styleSheet`
-  - Include an XSL stylesheet reference to render XML responses into HTML format.
-  ```properties
-  OAIHandler.styleSheet=/oai/stylesheet
-  ```
 - `FizOaiBackend.baseURL`
   - URL of the backend
   ```properties

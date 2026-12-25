@@ -11,21 +11,22 @@
 package ORG.oclc.oai.server;
 
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.io.PrintWriter;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.net.SocketException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -42,15 +43,18 @@ import java.util.zip.GZIPOutputStream;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerConfigurationException;
-import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.stream.StreamSource;
 
@@ -58,12 +62,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
+import ORG.oclc.oai.server.verb.BadVerb;
 import ORG.oclc.oai.server.verb.IdentifyProperties;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
 import ORG.oclc.oai.server.verb.OAIServiceUnavailableException;
 import ORG.oclc.oai.server.verb.ServerVerb;
 import de.fiz_karlsruhe.FizRecordFactory;
 import de.fiz_karlsruhe.OaiRuntimeException;
+import de.fiz_karlsruhe.SecurityHeadersFilter;
 import de.fiz_karlsruhe.service.ConfigurationService;
 
 /**
@@ -90,23 +96,24 @@ public class OAIHandler extends HttpServlet {
 
     private final Properties properties = new Properties();
 
+    /** Text of the error responses, so that no exception message reaches the client. */
+    private static final String NOT_FOUND_MESSAGE = "Not found";
+
+    private static final String INTERNAL_ERROR_MESSAGE = "Internal server error";
+
     /**
-     * pathInfo is taken directly from the request URL and used as a cache key here
-     * (see getAttributes(String)), so this map must stay bounded and thread-safe:
-     * an attacker can otherwise grow it without limit by requesting distinct,
-     * non-existent path segments. Access-ordered so "global" and other
-     * frequently-used entries stay in the cache while the LRU tail is evicted.
+     * The stylesheet of the HTML view: stylesheet.jsp of this application. It is not
+     * configurable. OAIHandler.styleSheet, which could name any file or URL, is ignored.
      */
-    private static final int MAX_ATTRIBUTES_CACHE_SIZE = 1000;
+    static final String STYLESHEET_PATH = "/stylesheet";
 
-    protected final Map attributesMap = Collections.synchronizedMap(new LinkedHashMap(16, 0.75f, true) {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        protected boolean removeEldestEntry(Map.Entry eldest) {
-            return size() > MAX_ATTRIBUTES_CACHE_SIZE;
-        }
-    });
+    /**
+     * The attributes of the provider under the key "global". OAICat could keep further
+     * configurations here, one per path below the servlet, each loaded from a properties
+     * file named by the request path. The provider has one configuration, so that mechanism
+     * is gone and the request path never selects a configuration.
+     */
+    protected final Map attributesMap = Collections.synchronizedMap(new HashMap());
 
 
     /**
@@ -267,11 +274,9 @@ public class OAIHandler extends HttpServlet {
 
         attributes.put("OAIHandler.properties", properties);
 
-        // Load missing verb class
-        String missingVerbClassName = properties.getProperty(
-                "OAIHandler.missingVerbClassName", "ORG.oclc.oai.server.verb.BadVerb");
-        Class<?> missingVerbClass = Class.forName(missingVerbClassName);
-        attributes.put("OAIHandler.missingVerbClass", missingVerbClass);
+        // An unknown verb is always answered by BadVerb; no class is loaded by a configured name.
+        attributes.put("OAIHandler.missingVerbClass", BadVerb.class);
+        warnAboutRemovedExtensionPoints(properties);
 
         // Only add version and catalog if service is available
         if (!isServiceUnavailable(properties)) {
@@ -289,35 +294,138 @@ public class OAIHandler extends HttpServlet {
 
 
     /**
-     * Templates (the compiled stylesheet) is thread-safe and reusable, so it is
-     * cached across requests. Transformer is not thread-safe, so a fresh,
-     * cheap-to-create instance is handed to each request instead of sharing one
-     * across concurrently running requests.
+     * OAICat loaded verb classes that the configuration named (ExtensionVerbs.*,
+     * OAIHandler.missingVerbClassName) and a stylesheet from a configured file or URL
+     * (OAIHandler.styleSheet). The provider has the six OAI-PMH verbs and one stylesheet of
+     * its own, so these properties are ignored.
      */
-    public Transformer getTransformer(Properties properties, Map attributes) throws IOException {
-        Templates templates = (Templates) attributes.get("OAIHandler.templates");
-        if (templates != null) {
-            return newTransformer(templates);
-        }
-
-        String xsltName = properties.getProperty("OAIHandler.styleSheet");
-        if (xsltName == null) {
-            return null;
-        }
-
-        InputStream is = null;
-        try {
-            if (xsltName.startsWith("http://") || xsltName.startsWith("https://")) {
-                is = new URL(xsltName).openStream();
-            } else {
-                URL xsltUrl = getServletContext().getResource(xsltName);
-                if (xsltUrl == null) {
-                    throw new FileNotFoundException("Stylesheet not found in Context or Classpath: " + xsltName);
-                }
-                is = xsltUrl.openStream();
+    private static void warnAboutRemovedExtensionPoints(Properties properties) {
+        for (String name : properties.stringPropertyNames()) {
+            if (name.startsWith("ExtensionVerbs.") || "OAIHandler.extensionPath".equals(name)
+                    || "OAIHandler.missingVerbClassName".equals(name)) {
+                LOGGER.warn("{} is ignored: the provider no longer loads verb classes from the configuration."
+                        + " Remove the property.", name);
             }
+            if ("OAIHandler.styleSheet".equals(name)) {
+                LOGGER.warn("OAIHandler.styleSheet is ignored: the HTML view always uses the stylesheet of the"
+                        + " provider. Remove the property.");
+            }
+        }
+    }
 
-            StreamSource xslSource = new StreamSource(is);
+    /**
+     * Let the application itself write the stylesheet (it is a JSP, because it holds the
+     * branding): the path is included with a request dispatcher and its output is collected.
+     * Nothing leaves the server for this.
+     */
+    private String renderStylesheet(String path, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        RequestDispatcher dispatcher = request == null ? null : getServletContext().getRequestDispatcher(path);
+        if (dispatcher == null) {
+            throw new FileNotFoundException("Stylesheet not found in the application: " + path);
+        }
+        CapturingResponse captured = new CapturingResponse(response);
+        try {
+            dispatcher.include(request, captured);
+        } catch (ServletException e) {
+            throw new IOException("Cannot render the stylesheet " + path, e);
+        }
+        String stylesheet = captured.getOutput();
+        if (captured.failed || stylesheet.isBlank()) {
+            throw new FileNotFoundException("Stylesheet not found in the application: " + path);
+        }
+        return stylesheet.trim();
+    }
+
+    /** Collects what an included resource writes instead of sending it to the client. */
+    private static final class CapturingResponse extends HttpServletResponseWrapper {
+
+        private final StringWriter text = new StringWriter();
+
+        private final PrintWriter writer = new PrintWriter(text);
+
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+
+        private boolean failed;
+
+        CapturingResponse(HttpServletResponse response) {
+            super(response);
+        }
+
+        @Override
+        public PrintWriter getWriter() {
+            return writer;
+        }
+
+        @Override
+        public ServletOutputStream getOutputStream() {
+            return new ServletOutputStream() {
+                @Override
+                public void write(int b) {
+                    bytes.write(b);
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setWriteListener(WriteListener writeListener) {
+                    // output is collected synchronously
+                }
+            };
+        }
+
+        @Override
+        public void sendError(int sc) {
+            failed = true;
+        }
+
+        @Override
+        public void sendError(int sc, String msg) {
+            failed = true;
+        }
+
+        @Override
+        public void setStatus(int sc) {
+            failed = failed || sc >= 400;
+        }
+
+        @Override
+        public void flushBuffer() {
+            // nothing is sent to the client
+        }
+
+        @Override
+        public void resetBuffer() {
+            text.getBuffer().setLength(0);
+            bytes.reset();
+        }
+
+        String getOutput() {
+            writer.flush();
+            return text.toString() + bytes.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * The transformer of the HTML view. Templates (the compiled stylesheet) is thread-safe and
+     * reusable, so it is cached across requests. Transformer is not thread-safe, so a fresh,
+     * cheap-to-create instance is handed to each request instead of sharing one across
+     * concurrently running requests.
+     *
+     * @param attributes the attributes of the provider, which hold the compiled stylesheet
+     * @param request the current request; the stylesheet is rendered with it on first use
+     * @param response the current response, as request
+     * @throws FileNotFoundException if the application has no stylesheet
+     */
+    public Transformer getTransformer(Map attributes, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        Templates templates = (Templates) attributes.get("OAIHandler.templates");
+        if (templates == null) {
+            StreamSource xslSource = new StreamSource(
+                    new StringReader(renderStylesheet(STYLESHEET_PATH, request, response)));
             TransformerFactory tFactory = TransformerFactory.newInstance();
             try {
                 tFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
@@ -328,12 +436,7 @@ public class OAIHandler extends HttpServlet {
                 throw new OaiRuntimeException(e);
             }
             attributes.put("OAIHandler.templates", templates);
-        } finally {
-            if (is != null) {
-                is.close();
-            }
         }
-
         return newTransformer(templates);
     }
 
@@ -345,43 +448,6 @@ public class OAIHandler extends HttpServlet {
         }
     }
 
-    public Map getAttributes(String pathInfo) {
-        Map attributes = null;
-        LOGGER.debug("pathInfo={}", pathInfo);
-        if (pathInfo != null && pathInfo.length() > 0) {
-            if (attributesMap.containsKey(pathInfo)) {
-                LOGGER.debug("attributesMap containsKey");
-                attributes = (HashMap) attributesMap.get(pathInfo);
-            } else {
-                LOGGER.debug("!attributesMap containsKey");
-                try {
-                    String fileName = pathInfo.substring(1) + ".properties";
-                    LOGGER.debug("attempting load of {}", fileName);
-                    try (InputStream in = Thread.currentThread()
-                            .getContextClassLoader()
-                            .getResourceAsStream(fileName)) {
-                        if (in != null) {
-                            LOGGER.debug("file found");
-                            Properties fileProperties = new Properties();
-                            fileProperties.load(in);
-                            attributes = getAttributes(fileProperties);
-                        } else {
-                            LOGGER.debug("file not found");
-                        }
-                    }
-                    attributesMap.put(pathInfo, attributes);
-                } catch (Throwable e) {
-                    LOGGER.debug("Couldn't load file", e);
-                }
-            }
-        }
-        if (attributes == null) {
-            LOGGER.debug("use global attributes");
-            attributes = (HashMap) attributesMap.get("global");
-        }
-        return attributes;
-    }
-
     /**
      * Peform the http GET action. Note that POST is shunted to here as well.
      */
@@ -389,11 +455,10 @@ public class OAIHandler extends HttpServlet {
     public void doGet(HttpServletRequest request,
                       HttpServletResponse response)
             throws IOException {
-        Map attributes = getAttributes(request.getPathInfo());
+        Map attributes = (Map) attributesMap.get("global");
         if (!filterRequest(request, response)) {
             return;
         }
-        LOGGER.debug("attributes=" + attributes);
         Properties requestProperties =
                 (Properties) attributes.get("OAIHandler.properties");
         boolean monitor = false;
@@ -401,12 +466,8 @@ public class OAIHandler extends HttpServlet {
             monitor = true;
         }
         boolean serviceUnavailable = isServiceUnavailable(requestProperties);
-        String extensionPath = requestProperties.getProperty("OAIHandler.extensionPath", "/extension");
 
         Map serverVerbs = ServerVerb.getVerbs();
-        Map extensionVerbs = ServerVerb.getExtensionVerbs(requestProperties);
-
-
 
         request.setCharacterEncoding("UTF-8");
 
@@ -428,26 +489,24 @@ public class OAIHandler extends HttpServlet {
 
                 if (isUiRequest) {
                     response.setContentType("text/html; charset=UTF-8");
-                    Transformer transformer = getTransformer(requestProperties, attributes);
+                    Transformer transformer = getTransformer(attributes, request, response);
                     result = getResult(
                             attributes,
                             request,
                             response,
                             transformer,
-                            serverVerbs,
-                            extensionVerbs,
-                            extensionPath
+                            serverVerbs
                     );
                 } else {
                     response.setContentType("text/xml; charset=UTF-8");
+                    // a browser that shows the XML must not run a script element of a record
+                    response.setHeader("Content-Security-Policy", SecurityHeadersFilter.XML_CONTENT_SECURITY_POLICY);
                     result = getResult(
                             attributes,
                             request,
                             response,
                             null,
-                            serverVerbs,
-                            extensionVerbs,
-                            extensionPath
+                            serverVerbs
                     );
                 }
 
@@ -458,20 +517,12 @@ public class OAIHandler extends HttpServlet {
                 LOGGER.warn("SC_SERVICE_UNAVAILABLE: {}", e.getMessage());
                 sendServiceUnavailable(response, requestProperties, e.getMessage());
             } catch (FileNotFoundException e) {
+                // the detail stays in the log: an exception message may name paths or classes
                 LOGGER.warn("SC_NOT_FOUND: " + e.getMessage(),e);
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, e.getMessage());
-            } catch (TransformerException e) {
-                LOGGER.error(e.getMessage() ,e);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
-            } catch (OAIInternalServerError e) {
-                LOGGER.error(e.getMessage(), e);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
-            } catch (SocketException e) {
-                LOGGER.error(e.getMessage(), e);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, NOT_FOUND_MESSAGE);
             } catch (Throwable e) {
                 LOGGER.error(e.getMessage(), e);
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, e.getMessage());
+                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
             }
         }
         if (monitor) {
@@ -584,16 +635,12 @@ public class OAIHandler extends HttpServlet {
                                    HttpServletRequest request,
                                    HttpServletResponse response,
                                    Transformer serverTransformer,
-                                   Map serverVerbs,
-                                   Map extensionVerbs,
-                                   String extensionPath)
+                                   Map serverVerbs)
             throws Throwable {
         try {
-            boolean isExtensionVerb = extensionPath.equals(request.getPathInfo());
             String verb = request.getParameter("verb");
             String[] verbValues = request.getParameterValues("verb");
             boolean verbRepeated = verbValues != null && verbValues.length > 1;
-            LOGGER.debug("OAIHandler.g<etResult: verb=>" + verb + "<");
 
             String result;
             Class verbClass = null;
@@ -602,8 +649,6 @@ public class OAIHandler extends HttpServlet {
                 // spec, not a badArgument to be evaluated by whichever verb class the
                 // first value happens to resolve to
                 verbClass = null;
-            } else if (isExtensionVerb) {
-                verbClass = (Class)extensionVerbs.get(verb);
             } else {
                 verbClass = (Class)serverVerbs.get(verb);
             }
