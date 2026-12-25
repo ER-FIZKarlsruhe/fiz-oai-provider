@@ -182,17 +182,6 @@
     </servlet-mapping>
 
 
-    <servlet>
-        <servlet-name>StylesheetServlet</servlet-name>
-        <jsp-file>/stylesheet.jsp</jsp-file>
-    </servlet>
-    <!--mapping-->
-    <servlet-mapping>
-        <servlet-name>StylesheetServlet</servlet-name>
-        <url-pattern>/stylesheet</url-pattern>
-    </servlet-mapping>
-
-
 
     <!-- Define the default session timeout for your application,
          in minutes.  From a servlet or JSP page, you can modify

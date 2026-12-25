@@ -59,7 +59,7 @@
       <body leftmargin="0" topmargin="0">
         <table border="0" class="layout-outer" role="presentation" aria-label="Page layout">
 
-          <jsp:include page="header.jsp"></jsp:include>
+          <jsp:include page="/WEB-INF/jsp/header.jsp"></jsp:include>
 
           <tr class="valign-top">
             <td style="background-color: ${ConfigurationService.getInstance().getBrandingColor()};">
@@ -72,7 +72,7 @@
             <td><xsl:apply-templates select="oai:Identify|oai:GetRecord|oai:ListIdentifiers|oai:ListMetadataFormats|oai:ListRecords|oai:ListSets|oai:error"/></td>
           </tr>
           
-          <jsp:include page="footer.jsp"></jsp:include>
+          <jsp:include page="/WEB-INF/jsp/footer.jsp"></jsp:include>
           
         </table>
       </body>

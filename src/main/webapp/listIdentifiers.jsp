@@ -8,7 +8,7 @@
 <body leftmargin="0" topmargin="0">
 <table border="0" class="layout-outer" role="presentation" aria-label="Page layout">
 
-<jsp:include page="header.jsp"></jsp:include>
+<jsp:include page="/WEB-INF/jsp/header.jsp"></jsp:include>
 
 <tr class="valign-top">
 <td>
@@ -42,7 +42,7 @@
 </td>
 </tr>
 
-<jsp:include page="footer.jsp"></jsp:include>
+<jsp:include page="/WEB-INF/jsp/footer.jsp"></jsp:include>
 
 </table>
 </body>

@@ -135,7 +135,7 @@ public class FizRecordFactory extends RecordFactory {
    */
   public String fromOAIIdentifier(String identifier) {
     if (StringUtils.isEmpty(repositoryIdentifier)) {
-      return identifier;
+      return isDotSegment(identifier) ? null : identifier;
     }
 
     // oai-identifier guideline 2.3: identifiers are equal only as identical strings, so the
@@ -146,7 +146,20 @@ public class FizRecordFactory extends RecordFactory {
       logger.debug("{} is no identifier of this repository", identifier);
       return null;
     }
-    return unescapeLocalIdentifier(identifier.substring(prefix.length()));
+    String localIdentifier = unescapeLocalIdentifier(identifier.substring(prefix.length()));
+    if (isDotSegment(localIdentifier)) {
+      logger.debug("{} is no identifier of this repository", identifier);
+      return null;
+    }
+    return localIdentifier;
+  }
+
+  /**
+   * The local identifier becomes a path segment of the backend request (/item/&lt;id&gt;). A dot
+   * segment would name the path above it there, not an item, so it is no identifier here.
+   */
+  private static boolean isDotSegment(String localIdentifier) {
+    return ".".equals(localIdentifier) || "..".equals(localIdentifier);
   }
 
   /** The characters of a local identifier that the oai-identifier scheme allows unescaped. */

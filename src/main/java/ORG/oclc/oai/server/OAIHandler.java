@@ -104,8 +104,9 @@ public class OAIHandler extends HttpServlet {
     /**
      * The stylesheet of the HTML view: stylesheet.jsp of this application. It is not
      * configurable. OAIHandler.styleSheet, which could name any file or URL, is ignored.
+     * The JSP lies below WEB-INF: only the provider can render it, no client can request it.
      */
-    static final String STYLESHEET_PATH = "/stylesheet";
+    static final String STYLESHEET_PATH = "/WEB-INF/jsp/stylesheet.jsp";
 
     /**
      * The attributes of the provider under the key "global". OAICat could keep further

@@ -70,6 +70,15 @@ public class FizRecordFactoryTest {
   }
 
   @Test
+  public void fromOAIIdentifierRejectsDotSegments() {
+    assertNull(factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:."));
+    assertNull(factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:.."));
+    // dots inside an identifier are ordinary characters
+    assertEquals("../a", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:../a"));
+    assertEquals("...", factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:..."));
+  }
+
+  @Test
   public void fromOAIIdentifierReturnsNullForMalformedIdentifier() {
     assertNull(factory.fromOAIIdentifier("not-a-valid-oai-identifier"));
     assertNull(factory.fromOAIIdentifier("oai:fiz-karlsruhe.de:"));

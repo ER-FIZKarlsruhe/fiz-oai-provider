@@ -50,7 +50,7 @@ public class StylesheetTest {
   public static void compileStylesheet() throws Exception {
     // Turn the JSP into plain XSLT: drop the page directives and includes, replace the EL branding
     // values and the context path with constants.
-    String jsp = Files.readString(Path.of("src/main/webapp/stylesheet.jsp"), StandardCharsets.UTF_8);
+    String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/stylesheet.jsp"), StandardCharsets.UTF_8);
     String xslt = jsp.replaceAll("<%@[^%]*%>", "")
         .replaceAll("<jsp:include[^>]*>\\s*</jsp:include>", "")
         .replaceAll("\\$\\{[^}]*\\}", "black")

@@ -27,6 +27,16 @@ import  org.apache.logging.log4j.Logger;
 import ORG.oclc.oai.server.catalog.AbstractCatalog;
 import ORG.oclc.oai.server.verb.BadResumptionTokenException;
 
+/**
+ * The resumption token of ListIdentifiers and ListRecords: the arguments of the request and the
+ * searchMark of the backend as readable text.
+ * <p>
+ * The token is neither signed nor encrypted. A client can change every field, so a token is
+ * treated like any other request argument: all fields are validated, and nothing is granted
+ * because a token says so. That is safe as long as every record of the repository is public.
+ * If access to records is ever restricted (e.g. per set), the restriction must be enforced
+ * on every page, or the token must be signed.
+ */
 public class ResumptionToken {
 
   final static Logger logger = LogManager.getLogger(ResumptionToken.class);

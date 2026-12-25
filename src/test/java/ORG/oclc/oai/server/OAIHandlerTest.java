@@ -203,7 +203,7 @@ public class OAIHandlerTest {
       + " xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output method=\"html\"/>"
       + "<xsl:template match=\"/\"><html><body>rendered</body></html></xsl:template></xsl:stylesheet>";
 
-  /** A servlet context whose stylesheet JSP (/stylesheet) writes the given text when it is included. */
+  /** A servlet context whose stylesheet JSP writes the given text when it is included. */
   private static ServletContext servletContextWithStylesheet(String stylesheet) throws Exception {
     ServletContext servletContext = mock(ServletContext.class);
     jakarta.servlet.RequestDispatcher dispatcher = mock(jakarta.servlet.RequestDispatcher.class);
@@ -212,7 +212,7 @@ public class OAIHandlerTest {
       included.getWriter().write(stylesheet);
       return null;
     }).when(dispatcher).include(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-    when(servletContext.getRequestDispatcher("/stylesheet")).thenReturn(dispatcher);
+    when(servletContext.getRequestDispatcher(OAIHandler.STYLESHEET_PATH)).thenReturn(dispatcher);
     return servletContext;
   }
 
@@ -237,7 +237,7 @@ public class OAIHandlerTest {
     // call must reuse it instead of rendering and compiling the stylesheet again.
     assertNotSame(first, second);
     assertNotNull(attributes.get("OAIHandler.templates"));
-    verify(servletContext, times(1)).getRequestDispatcher("/stylesheet");
+    verify(servletContext, times(1)).getRequestDispatcher(OAIHandler.STYLESHEET_PATH);
     // the stylesheet went into the buffer, not to the client
     verify(response, org.mockito.Mockito.never()).getWriter();
   }
@@ -262,7 +262,7 @@ public class OAIHandlerTest {
     handler.doGet(request, response);
 
     assertNotNull(RecordingVerb.lastTransformer);
-    verify(servletContext).getRequestDispatcher("/stylesheet");
+    verify(servletContext).getRequestDispatcher(OAIHandler.STYLESHEET_PATH);
     verify(servletContext, org.mockito.Mockito.never()).getResource(org.mockito.ArgumentMatchers.anyString());
   }
 
@@ -274,7 +274,7 @@ public class OAIHandlerTest {
       ((HttpServletResponse) invocation.getArgument(1)).sendError(404);
       return null;
     }).when(dispatcher).include(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
-    when(servletContext.getRequestDispatcher("/stylesheet")).thenReturn(dispatcher);
+    when(servletContext.getRequestDispatcher(OAIHandler.STYLESHEET_PATH)).thenReturn(dispatcher);
     OAIHandler handler = new OAIHandler();
     wireServletContext(handler, servletContext);
 

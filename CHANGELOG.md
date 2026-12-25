@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Security hardening: the findings S-01 to S-12 of the security report of 2026-12-25.
+Security hardening: the findings S-01 to S-16 of the security report of 2026-12-25.
 
 ### Upgrade notes
 
@@ -30,6 +30,9 @@ Security hardening: the findings S-01 to S-12 of the security report of 2026-12-
 * The service name and the URLs of the branding are HTML-escaped in the pages; colours and fonts are validated (see Upgrade notes). `branding.welcome.text` is still written as it is and may hold HTML.
 * Removed the OAICat extension points that loaded classes and property files by a configured or requested name (see Upgrade notes).
 * The request no longer builds a text of all servlet attributes for a debug log line; with DEBUG enabled this line contained `FizOaiBackend.apiKey`.
+* `header.jsp`, `footer.jsp` and `stylesheet.jsp` lie below `WEB-INF/jsp` and can no longer be requested by a client; the URL `/oai/stylesheet` is gone.
+* The identifiers `oai:<repositoryIdentifier>:.` and `oai:<repositoryIdentifier>:..` are answered with `idDoesNotExist` without a request to the backend, where the dot segment would have named the path above `/item`.
+* The configuration of the integration tests no longer holds a personal e-mail address.
 * Docker image: no shutdown port, the runtime user has no login shell, the build stage is pinned by digest, and the `RemoteIpValve` is configured.
 
 ## [1.8.0] – 2026-12-21

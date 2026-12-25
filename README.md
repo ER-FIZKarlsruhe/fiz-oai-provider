@@ -175,6 +175,16 @@ readinessProbe:
     port: 8080
 ```
 
+The endpoints are meant for the container platform. They reveal nothing but "OK" or a short
+reason, but there is no need to publish them: if the reverse proxy forwards all of `/oai`, deny
+`/oai/health` there, for example in Apache:
+
+```apache
+<Location "/oai/health">
+    Require all denied
+</Location>
+```
+
 ## Contributing
 
 Contributions are welcome! Please open an issue or submit a pull request.
