@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.1] – 2026-12-25
 
-Security hardening: the findings S-01 to S-16 of the security report of 2026-12-25.
+Security hardening
 
 ### Upgrade notes
 
