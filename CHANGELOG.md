@@ -6,7 +6,6 @@ Security hardening: the findings S-01 to S-16 of the security report of 2026-12-
 
 ### Upgrade notes
 
-* Docker image: let the reverse proxy send `X-Forwarded-Proto` (Apache: `RequestHeader set X-Forwarded-Proto "https"`). The image now has Tomcat's `RemoteIpValve`, which takes the scheme and the client address from the proxy; with `https` the provider sends the `Strict-Transport-Security` header. Without the header from the proxy nothing changes.
 * Error responses (404, 500, 503) are plain text, e.g. `Error 503: The repository is temporarily unavailable`, in every servlet container. Monitoring that reads the HTML error page of Tomcat has to be adapted; the status codes and the `Retry-After` header are unchanged.
 * The properties `ExtensionVerbs.*`, `OAIHandler.extensionPath` and `OAIHandler.missingVerbClassName` are ignored with a warning; remove them. The provider no longer reads a second configuration from a `<path>.properties` file for requests to `/OAIHandler/<path>` (the bundled `web.xml` never mapped such requests).
 * Branding: `branding.header.color` and `branding.font.color` must be a CSS colour (`#97c6f4`, `navy`, `rgb(1, 52, 118)`), `branding.font.family` a list of font names, and `branding.service.url`, `branding.imprint.url` and `branding.privacy.url` absolute `http(s)` URLs. Any other value is replaced by the default with a warning in the log. A trailing `;` is still accepted.
@@ -33,7 +32,7 @@ Security hardening: the findings S-01 to S-16 of the security report of 2026-12-
 * `header.jsp`, `footer.jsp` and `stylesheet.jsp` lie below `WEB-INF/jsp` and can no longer be requested by a client; the URL `/oai/stylesheet` is gone.
 * The identifiers `oai:<repositoryIdentifier>:.` and `oai:<repositoryIdentifier>:..` are answered with `idDoesNotExist` without a request to the backend, where the dot segment would have named the path above `/item`.
 * The configuration of the integration tests no longer holds a personal e-mail address.
-* Docker image: no shutdown port, the runtime user has no login shell, the build stage is pinned by digest, and the `RemoteIpValve` is configured.
+* Docker image: no shutdown port, the runtime user has no login shell, and the build stage is pinned by digest.
 
 ## [1.8.0] – 2026-12-21
 

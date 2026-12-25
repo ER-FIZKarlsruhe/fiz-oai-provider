@@ -66,8 +66,8 @@ public class SecurityHeadersFilter implements Filter {
       if (request instanceof HttpServletRequest httpRequest && httpRequest.isSecure()) {
         // Only advertise HSTS when the current connection is actually TLS, so the
         // header is never sent for a plain-HTTP deployment/health check. Behind a proxy
-        // that ends TLS the connection is secure if the RemoteIpValve of the image sees
-        // X-Forwarded-Proto: https from the proxy.
+        // that ends TLS the connection to the provider is plain HTTP, so the proxy has to
+        // set the header itself.
         httpResponse.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
       }
     }
