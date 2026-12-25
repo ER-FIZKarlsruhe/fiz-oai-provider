@@ -84,6 +84,7 @@ public class ConfigurationServiceTest {
     assertEquals("#000;", service.getBrandingFontColor());
     assertEquals(15000, service.getHttpSocketTimeout());
     assertEquals(15000, service.getHttpConnectionTimeout());
+    assertEquals(5000, service.getHttpConnectionRequestTimeout());
   }
 
   @Test
@@ -99,6 +100,7 @@ public class ConfigurationServiceTest {
     properties.setProperty("branding.font.color", "#abcdef");
     properties.setProperty("http.socket.timeout", "5000");
     properties.setProperty("http.connection.timeout", "6000");
+    properties.setProperty("http.connection.request.timeout", "7000");
     ConfigurationService service = ConfigurationService.getInstance(properties);
 
     assertEquals("Custom Service", service.getBrandingServiceName());
@@ -111,6 +113,7 @@ public class ConfigurationServiceTest {
     assertEquals("#abcdef", service.getBrandingFontColor());
     assertEquals(5000, service.getHttpSocketTimeout());
     assertEquals(6000, service.getHttpConnectionTimeout());
+    assertEquals(7000, service.getHttpConnectionRequestTimeout());
   }
 
   @Test

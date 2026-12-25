@@ -34,6 +34,7 @@ import ORG.oclc.oai.server.verb.NoMetadataFormatsException;
 import ORG.oclc.oai.server.verb.NoSetHierarchyException;
 import ORG.oclc.oai.server.verb.OAIInternalServerError;
 import ORG.oclc.oai.server.verb.OAIServiceUnavailableException;
+import ORG.oclc.oai.server.verb.ServerVerb;
 import ORG.oclc.oai.util.OAIUtil;
 import de.fiz_karlsruhe.service.BackendService;
 
@@ -444,7 +445,7 @@ public class FizOAICatalog extends AbstractCatalog {
    */
   @Override
   public Map listRecords(String resumptionTokenParam) throws BadResumptionTokenException, OAIInternalServerError {
-    logger.info("listRecords resumptionToken: {}", resumptionTokenParam);
+    logger.debug("listRecords resumptionToken: {}", resumptionTokenParam);
     Map<String, Object> listRecordsMap = new HashMap<>();
     ArrayList<String> records = new ArrayList<>();
     SearchResult<Item> result = null;
@@ -477,7 +478,7 @@ public class FizOAICatalog extends AbstractCatalog {
       throw backendUnavailable(e);
     } catch (CannotDisseminateFormatException e) {
       // the token asks for a format that is not available (any more): the token is unusable
-      logger.info("Cannot disseminate format for resumptionToken {}", resumptionTokenParam, e);
+      logger.info("Cannot disseminate format for resumptionToken {}", ServerVerb.forLog(resumptionTokenParam), e);
       throw new BadResumptionTokenException();
     }
 
@@ -596,7 +597,7 @@ public class FizOAICatalog extends AbstractCatalog {
     }
     sb.append("</set>");
 
-    logger.info("getSetXML: {}", sb.toString());
+    logger.debug("getSetXML: {}", sb);
     return sb.toString();
   }
 
@@ -611,7 +612,7 @@ public class FizOAICatalog extends AbstractCatalog {
 
   @Override
   public Map listSets(String resumptionToken) throws BadResumptionTokenException, OAIInternalServerError {
-      logger.info("listSets with resumptionToken {}", resumptionToken);
+      logger.info("listSets with resumptionToken {}", ServerVerb.forLog(resumptionToken));
       ListSetsResult backendSetList = fetchSets(resumptionToken);
       if (backendSetList.getSets().isEmpty()) {
           // a token that leads to no further set cannot be used: <ListSets/> would be invalid

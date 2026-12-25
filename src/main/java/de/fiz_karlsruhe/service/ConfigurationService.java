@@ -35,6 +35,7 @@ public class ConfigurationService {
 
   static final int SOCKET_TIMEOUT = 15000;
   static final int CONNECTION_TIMEOUT = 15000;
+  static final int CONNECTION_REQUEST_TIMEOUT = 5000;
   
   private ConfigurationService(Properties properties) {
     ConfigurationService.properties = properties;
@@ -186,6 +187,23 @@ public class ConfigurationService {
       return timeout;
     }
   
+  /**
+   * How long a request waits for a free connection to the backend, in milliseconds
+   * (http.connection.request.timeout, default 5000). All connections are in use when the
+   * backend is slow or the provider is flooded with requests. A request that gets none in
+   * this time is answered with HTTP 503 and Retry-After instead of holding a server thread.
+   */
+  public int getHttpConnectionRequestTimeout() {
+      String property = properties.getProperty("http.connection.request.timeout");
+      int timeout = CONNECTION_REQUEST_TIMEOUT;
+
+      if (StringUtils.isNotEmpty(property)) {
+          timeout = Integer.valueOf(property);
+      }
+
+      return timeout;
+    }
+
   public int getHttpConnectionTimeout() {
       String property = properties.getProperty("http.connection.timeout");
       int timeout = CONNECTION_TIMEOUT;

@@ -65,8 +65,8 @@ public class GetRecord extends ServerVerb {
     String identifier = request.getParameter("identifier");
     String metadataPrefix = request.getParameter("metadataPrefix");
 
-    LOGGER.info("GetRecord.constructGetRecord: identifier={}", identifier);
-    LOGGER.info("GetRecord.constructGetRecord: metadataPrefix={}", metadataPrefix);
+    LOGGER.info("GetRecord.constructGetRecord: identifier={}", forLog(identifier));
+    LOGGER.info("GetRecord.constructGetRecord: metadataPrefix={}", forLog(metadataPrefix));
 
     String result = buildResponse(properties, request, validParamNames, true, () -> {
       throwArgumentErrors(findBadArguments(request, requiredParamNames.iterator(), validParamNames,

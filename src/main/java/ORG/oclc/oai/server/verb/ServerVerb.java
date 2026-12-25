@@ -343,8 +343,40 @@ public abstract class ServerVerb {
     private static final Pattern ECHOABLE_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
     /**
+     * The longest value an argument may have. Every identifier, setSpec, metadataPrefix and
+     * date of a repository is far shorter. Without a limit a client could send megabytes in a
+     * POST body, which would then be logged and sent on to the backend.
+     */
+    static final int MAX_ARGUMENT_LENGTH = 2048;
+
+    /**
+     * The longest resumptionToken. A token carries a searchMark of the backend next to the
+     * arguments of the request, so it may be longer than any other value. The limit is what a
+     * GET request can carry at all.
+     */
+    static final int MAX_RESUMPTION_TOKEN_LENGTH = 8192;
+
+    /** The number of characters of a request value that are written to the log. */
+    private static final int MAX_LOGGED_LENGTH = 200;
+
+    static int maxLength(String argumentName) {
+        return "resumptionToken".equals(argumentName) ? MAX_RESUMPTION_TOKEN_LENGTH : MAX_ARGUMENT_LENGTH;
+    }
+
+    /**
+     * A request value as it is written to the log: cut off after 200 characters, so that a
+     * value of any length costs one short log line.
+     */
+    public static String forLog(String value) {
+        if (value == null || value.length() <= MAX_LOGGED_LENGTH) {
+            return value;
+        }
+        return value.substring(0, MAX_LOGGED_LENGTH) + "... (" + value.length() + " characters)";
+    }
+
+    /**
      * Check the arguments of a request: required ones present, no unknown or repeated ones,
-     * every value of legal syntax. All problems are collected, because a repository should
+     * every value of legal length and syntax. All problems are collected, because a repository should
      * report all errors of a request (OAI-PMH 3.6).
      *
      * @return one plain-text sentence per problem; empty if the arguments are legal
@@ -371,13 +403,16 @@ public abstract class ServerVerb {
                 problems.add(argument + " is not allowed in this request.");
             } else if (values.length > 1) {
                 problems.add(argument + " is repeated.");
+            } else if (values.length == 1 && values[0].length() > maxLength(name)) {
+                // checked before the syntax, so that the pattern never runs over a huge value
+                problems.add("The value of the argument '" + name + "' is too long.");
             } else if (values.length == 1 && !catalog.isValidParam(values[0])) {
                 problems.add(illegalSyntax(name));
             }
         }
         String identifier = request.getParameter("identifier");
         try {
-            if (identifier != null && identifier.length() > 0) {
+            if (identifier != null && identifier.length() > 0 && identifier.length() <= MAX_ARGUMENT_LENGTH) {
                 identifier = URLEncoder.encode(identifier, "UTF-8");
                 new URI(identifier);
             }

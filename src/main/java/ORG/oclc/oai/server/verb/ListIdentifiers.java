@@ -72,7 +72,7 @@ public class ListIdentifiers extends ServerVerb {
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
     boolean urlEncodeSetSpec = !"false".equalsIgnoreCase(properties.getProperty("OAIHandler.urlEncodeSetSpec"));
     String oldResumptionToken = request.getParameter("resumptionToken");
-    LOGGER.info("ListIdentifiers construct: {}", oldResumptionToken);
+    LOGGER.info("ListIdentifiers construct: {}", forLog(oldResumptionToken));
 
     if (!abstractCatalog.isHarvestable()) {
       throw new OAIServiceUnavailableException("The repository is unavailable for harvesting");

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+
+* The value of an argument may have at most 2048 characters, a `resumptionToken` at most 8192. A longer value is answered with `badArgument` ("The value of the argument '...' is too long."). Before, a POST request could carry values of up to 2 MB, which were written to the log several times and sent on to the backend.
+* Request values are cut off after 200 characters in the log. The resumption token of a `ListRecords` request is logged once instead of twice, and the sets of a `ListSets` response are only logged at DEBUG level.
+* A request waits at most 5 seconds for a free connection to the backend and is then answered with HTTP 503 and `Retry-After`. Before, it waited up to 3 minutes, so that a burst of requests or a slow backend could occupy every server thread, including the ones that answer the health probes. The time is set with the new property `http.connection.request.timeout` (milliseconds).
+
 ## [1.8.0] – 2026-12-21
 
 OAI-PMH 2.0 conformance fixes (phases 1 to 3 of the conformance report, findings C-01 to C-15, and the recommendations S-01 to S-04 and S-07 of phase 4). Use this version together with oai-backend 1.8.

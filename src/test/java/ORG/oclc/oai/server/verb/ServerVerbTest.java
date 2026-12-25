@@ -266,6 +266,42 @@ public class ServerVerbTest {
   }
 
   @Test
+  public void findBadArgumentsRejectsValuesThatAreTooLong() {
+    String longestIdentifier = "a".repeat(ServerVerb.MAX_ARGUMENT_LENGTH);
+    String longestToken = "a".repeat(ServerVerb.MAX_RESUMPTION_TOKEN_LENGTH);
+    AbstractCatalog catalog = mock(AbstractCatalog.class);
+    when(catalog.isValidParam(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
+    List<String> valid = Arrays.asList("identifier", "resumptionToken");
+
+    HttpServletRequest accepted = mock(HttpServletRequest.class);
+    when(accepted.getParameterNames()).thenReturn(enumerationOf("identifier", "resumptionToken"));
+    when(accepted.getParameterValues("identifier")).thenReturn(new String[] { longestIdentifier });
+    when(accepted.getParameterValues("resumptionToken")).thenReturn(new String[] { longestToken });
+    assertEquals(Collections.emptyList(),
+        ServerVerb.findBadArguments(accepted, Collections.emptyIterator(), valid, catalog));
+
+    HttpServletRequest rejected = mock(HttpServletRequest.class);
+    when(rejected.getParameterNames()).thenReturn(enumerationOf("identifier", "resumptionToken"));
+    when(rejected.getParameter("identifier")).thenReturn(longestIdentifier + "a");
+    when(rejected.getParameterValues("identifier")).thenReturn(new String[] { longestIdentifier + "a" });
+    when(rejected.getParameterValues("resumptionToken")).thenReturn(new String[] { longestToken + "a" });
+    assertEquals(Arrays.asList(
+        "The value of the argument 'identifier' is too long.",
+        "The value of the argument 'resumptionToken' is too long."),
+        ServerVerb.findBadArguments(rejected, Collections.emptyIterator(), valid, catalog));
+    // the syntax of a value that is too long is not looked at
+    org.mockito.Mockito.verify(catalog, org.mockito.Mockito.never()).isValidParam(longestIdentifier + "a");
+  }
+
+  @Test
+  public void forLogCutsLongValues() {
+    assertEquals(null, ServerVerb.forLog(null));
+    assertEquals("oai:example.org:1", ServerVerb.forLog("oai:example.org:1"));
+    assertEquals("a".repeat(200), ServerVerb.forLog("a".repeat(200)));
+    assertEquals("a".repeat(200) + "... (5000 characters)", ServerVerb.forLog("a".repeat(5000)));
+  }
+
+  @Test
   public void badArgumentExceptionWritesOneErrorElementPerProblem() {
     String message = new BadArgumentException(Arrays.asList("first <problem>", "second"),
         new CannotDisseminateFormatException("x")).getMessage();

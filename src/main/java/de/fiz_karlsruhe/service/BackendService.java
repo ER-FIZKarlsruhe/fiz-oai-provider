@@ -294,6 +294,9 @@ public class BackendService {
     httpGet.setConfig(RequestConfig.custom()
             .setResponseTimeout(socketTimeout, TimeUnit.MILLISECONDS)
             .setConnectTimeout(connectionTimeout, TimeUnit.MILLISECONDS)
+            // the HttpClient default is 3 minutes: requests waiting that long for a pooled
+            // connection would occupy every server thread, including the ones for /health
+            .setConnectionRequestTimeout(configurationService.getHttpConnectionRequestTimeout(), TimeUnit.MILLISECONDS)
             .build());
 
     String apiKey = configurationService.getBackendApiKey();

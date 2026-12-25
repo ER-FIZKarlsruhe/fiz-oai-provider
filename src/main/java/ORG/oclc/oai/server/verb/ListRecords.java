@@ -66,7 +66,7 @@ public class ListRecords extends ServerVerb {
     AbstractCatalog abstractCatalog = (AbstractCatalog) context.get("OAIHandler.catalog");
     boolean urlEncodeSetSpec = !"false".equalsIgnoreCase(properties.getProperty("OAIHandler.urlEncodeSetSpec"));
     String oldResumptionToken = request.getParameter("resumptionToken");
-    LOGGER.info("ListRecords construct: {}", oldResumptionToken);
+    LOGGER.info("ListRecords construct: {}", forLog(oldResumptionToken));
 
     if (!abstractCatalog.isHarvestable()) {
       throw new OAIServiceUnavailableException("The repository is unavailable for harvesting");
